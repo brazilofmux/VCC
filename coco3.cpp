@@ -506,12 +506,30 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	RunBlankLines(RFState, 3);
 
 	// Top Border actually begins here, but is offscreen
-	RunBlankLines(RFState, gGimeGpu.TopOffScreen);
+	int offScreen = gGimeGpu.TopOffScreen;
+#if USE_GIME_LINELOG
+	// Log the last line before the visible ones too: a block can run past
+	// its end, and those writes belong to the first line drawn.
+	if (!(FrameCounter % RFState->FrameSkip) && offScreen > 0)
+	{
+		RunBlankLines(RFState, offScreen - 1);
+		offScreen = 0;
+		gGimeGpu.BeginLineLog();
+		HLINE();
+		gGimeGpu.NextLineLog();
+	}
+#endif
+	RunBlankLines(RFState, offScreen);
 
 	if (!(FrameCounter % RFState->FrameSkip))
 	{
 		if (LockScreen())
+		{
+#if USE_GIME_LINELOG
+			gGimeGpu.EndLineLog();
+#endif
 			return 0;
+		}
 	}
 
 	// Lines with no draw calls this frame: frameskip, or the debugger has
@@ -544,20 +562,29 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	for (RFState->LineCounter=0;RFState->LineCounter < gGimeGpu.BottomBoarder;RFState->LineCounter++)
 		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
 
+	int bottomOffScreen = gGimeGpu.BottomOffScreen;
 #if USE_GIME_LINELOG
+	// The last visible row is the first of the offscreen lines.
+	if (!skipDraw && bottomOffScreen > 0)
+	{
+		--bottomOffScreen;
+		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
+	}
 	gGimeGpu.EndLineLog();
 #endif
 
 	if (!(FrameCounter % RFState->FrameSkip))
 	{
+#if !USE_GIME_LINELOG
 		if (!EmuState.Debugger.IsHalted())
 			(gGimeGpu.*DrawBottomBoarder[RFState->BitDepth])(RFState);
+#endif
 		UnlockScreen(RFState);
 		gGimeGpu.SetBoarderChange();
 	}
 
 	// Bottom Border continues but is offscreen
-	RunBlankLines(RFState, gGimeGpu.BottomOffScreen);
+	RunBlankLines(RFState, bottomOffScreen);
 
 	switch (SoundOutputMode)
 	{
