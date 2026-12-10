@@ -540,6 +540,48 @@ Verified: lockstep clean; IRQs 874 / 29,914 across all six tiers;
 smoke, gimetimer, becker, journal, drivewire pass; interleaved A/B at
 frameskip 250 is at parity (OS-9 boot +2%, sieve -1%).
 
+## GIME line log (experiment, 2026-12-10)
+
+One GIME for two CPUs. Upstream's new timing logs each palette, border
+and mode write with the time it was made and replays the log while
+drawing the line, so a change lands at the right pixel. That half does
+not depend on how the CPU is stepped, only on good timestamps, and the
+JIT already syncs its cycle count before every port access. So it now has
+its own switch, USE_GIME_LINELOG (BuildConfig.h, on), and USE_NEWTIMING
+keeps only the ticking event queue.
+
+- CoCoRasterClock (coco3.cpp) supplies the timestamp: completed slices,
+  plus live cycles, plus a fixed 4 cycles to the write at the end of an
+  extended STA. Other store forms are off by a cycle or so.
+- Only drawn lines are logged (BeginLineLog, NextLineLog, EndLineLog).
+  Blank and frameskipped lines apply writes as they are made.
+- Upstream latches the horizontal offset only after an active line, so a
+  write in vertical blank misses line 0. Here it latches every line.
+- Borders are painted only when due, as before. Upstream paints them
+  every frame, which cost a third of the drawing speed here.
+
+tests/raster.sh writes the border color back to back on every line. It
+found two older bugs of ours:
+
+- A poll of the PIA hsync flag from a block running past the end of its
+  line read the old value, so a polling loop drifted 2 cycles a line and
+  never locked. Single lines now run as a burst of one, whose on-demand
+  edges already handle this.
+- With VCC_NO_FASTMEM the arm64 JIT did not sync the cycle count before
+  memory helpers, so every port access in that tier saw a stale time.
+
+Not done: the GIME horizontal interrupt fires at the hsync fall, where
+upstream puts it at the right edge of the picture, so a palette change
+made in that handler lands late. It is guest-visible timing and needs
+its own change. Interrupts still arrive at block boundaries, and writes
+to video memory are not logged (nor are they upstream).
+
+Verified on the Mac: bands exactly 80 pixels wide; identical pictures
+with and without the JIT; twelve ordinary screens identical to the old
+drawing, and NitrOS-9 apart from its clock; suite, lockstep, and IRQ
+counts 874 / 29,914 in all tiers. Frames that are drawn cost 3 to 10%
+more; frameskipped speed is unchanged. Not built on Windows.
+
 ## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI
 
 Thirty-six commits: a VS Code debug server (DAP), the CoCo PSG

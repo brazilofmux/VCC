@@ -246,6 +246,25 @@ static double BurstLiveNanos()
 	return gBurst.nanosDone + SliceLiveNanos();
 }
 
+#if USE_GIME_LINELOG
+// Position of the running line since its raster began at the hsync fall:
+// completed CPU slices, plus the phase the line started at.
+static double gRasterNanos = 0;
+
+// Clocks (14.318 MHz, one per 640-mode pixel) from the hsync fall to the
+// guest store now executing. The live cycle count excludes the running
+// instruction, whose write is on its last cycle: 4 cycles in for an
+// extended STA, at most one less for the direct and short indexed forms.
+double CoCoRasterClock()
+{
+	constexpr int storeOffset = 4;
+	double nanos = gRasterNanos;
+	if (gInCpuSlice)
+		nanos += SliceLiveNanos() + storeOffset / CyclesPerNano;
+	return nanos * 912.0 / NanosPerLine;
+}
+#endif
+
 void CoCoLineObserve()
 {
 	if (!gBurst.active || gBurst.eventArmed)
@@ -409,6 +428,20 @@ static void RunBlankLines(SystemState* st, int count)
 
 GimeGpu gGimeGpu;
 
+// Run one line and draw it.
+static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*))
+{
+#if USE_GIME_LINELOG
+	gGimeGpu.BeginLineLog();
+	HLINE();
+	(gGimeGpu.*draw)(st);
+	gGimeGpu.NextLineLog();
+#else
+	HLINE();
+	(gGimeGpu.*draw)(st);
+#endif
+}
+
 float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 {
 	static unsigned int FrameCounter=0;
@@ -493,10 +526,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		RunBlankLines(RFState, gGimeGpu.TopBoarder);
 	else
 	for (RFState->LineCounter = 0; RFState->LineCounter < gGimeGpu.TopBoarder; RFState->LineCounter++)
-	{
-		HLINE();
-		(gGimeGpu.*DrawTopBoarder[RFState->BitDepth])(RFState);
-	}
+		DrawnLine(RFState, DrawTopBoarder[RFState->BitDepth]);
 
 	// Main Screen begins here: LPF = 192, 200 (actually 199), 225
 	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenRender, 0);
@@ -504,10 +534,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		RunBlankLines(RFState, gGimeGpu.LinesperScreen);
 	else
 	for (RFState->LineCounter = 0; RFState->LineCounter < gGimeGpu.LinesperScreen; RFState->LineCounter++)		
-	{
-		HLINE();
-		(gGimeGpu.*UpdateScreen[RFState->BitDepth])(RFState);
-	}
+		DrawnLine(RFState, UpdateScreen[RFState->BitDepth]);
 
 	// Bottom Border begins here.
 	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenBottomBorder, 0);
@@ -515,10 +542,11 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		RunBlankLines(RFState, gGimeGpu.BottomBoarder);
 	else
 	for (RFState->LineCounter=0;RFState->LineCounter < gGimeGpu.BottomBoarder;RFState->LineCounter++)
-	{
-		HLINE();
-		(gGimeGpu.*DrawBottomBoarder[RFState->BitDepth])(RFState);
-	}
+		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
+
+#if USE_GIME_LINELOG
+	gGimeGpu.EndLineLog();
+#endif
 
 	if (!(FrameCounter % RFState->FrameSkip))
 	{
@@ -644,7 +672,11 @@ _inline void HLINE()
 	if (EmuState.Debugger.IsHalted())
 		return; 
 
-	UpdateAudio();
+#if USE_GIME_LINELOG
+	// The split path below drops hsync one pulse width before the line
+	// ends, so there the raster is already that far along.
+	gRasterNanos = (GimeHsyncIrqArmed() || PiaHsyncIrqArmed()) ? HSYNCWidthInNanos : 0;
+#endif
 
 	// When neither hsync interrupt source is armed, nothing software-
 	// visible depends on where within the line the HSYNC edges land,
@@ -654,12 +686,14 @@ _inline void HLINE()
 	// PakTimer still ticks, in the same order as the split path.
 	if (!GimeHsyncIrqArmed() && !PiaHsyncIrqArmed())
 	{
-		CPUCycle(NanosPerLine);
-		HSYNC(0);
-		PakTimer();
-		HSYNC(1);
+		// A block can run past the end of the line. As a burst of one, a
+		// PIA read out there sees the edge it is owed; without that, a
+		// loop polling for hsync never locks to the line.
+		BurstLines(1);
 		return;
 	}
+
+	UpdateAudio();
 
 	// First part of the line
 	CPUCycle(NanosPerLine - HSYNCWidthInNanos);
@@ -761,6 +795,9 @@ _inline void CPUCycle(double NanosToRun)
 		NanosThisLine -= nanosToConsume;
 		if (gBurst.active)
 			gBurst.nanosDone += nanosToConsume;
+#if USE_GIME_LINELOG
+		gRasterNanos += nanosToConsume;
+#endif
 		eventHeap.AdvanceTime(nanosToConsume);
 		if (hitsDeadline)
 			eventHeap.FireExpired(0);

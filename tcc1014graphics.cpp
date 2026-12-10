@@ -398,8 +398,8 @@ void GimeGpu::UpdateScreen8(SystemState *US8State)
 	Carry1=1;
 	Pcolor=0;
 
-#if USE_NEWTIMING
-	if ((HorzCenter != 0))
+#if USE_GIME_LINELOG
+	if ((HorzCenter != 0) && BoarderDue())
 #else
 	if ((HorzCenter != 0) && (BoarderChange > 0))
 #endif
@@ -3499,8 +3499,8 @@ void GimeGpu::UpdateScreen16(SystemState *USState16)
 	char Pcolor=0;
 	char Carry1=1;
 
-#if USE_NEWTIMING
-	if ((HorzCenter != 0))
+#if USE_GIME_LINELOG
+	if ((HorzCenter != 0) && BoarderDue())
 #else
 	if ( (HorzCenter!=0) && (BoarderChange>0) )
 
@@ -6629,15 +6629,15 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 		last_gmode = curr_gmode;
 	}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	// draw left side border:
-	if ( (HorzCenter!=0) /* && (BoarderChange>0)*/)
+	if ((HorzCenter != 0) && BoarderDue())
 #else
 	if ((HorzCenter != 0) && (BoarderChange>0))
 #endif
 		for (unsigned short x=0;x<HorzCenter;x++)
 		{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 			ProcessCpuLine(x & (~15));
 #endif
 			auto idx = x + (((y + VertCenter) * 2) * Xpitch);
@@ -6647,7 +6647,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 				if (!ScanLines)
 					szSurface32[idx + Xpitch] = BoarderColor32;
 			}
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 #else
 			idx = x + (PixelsperLine * (Stretch + 1)) + HorzCenter + (((y + VertCenter) * 2) * Xpitch);
 			if (idx < 640 * 480) // wtf?
@@ -6681,7 +6681,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 				Attributes=0;
 				for (HorzBeam=0;HorzBeam<BytesperRow*ExtendedText;HorzBeam+=ExtendedText)
 				{									
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 					ProcessCpuLine(HorzCenter + HorzBeam * 8);
 #endif
 					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
@@ -6728,7 +6728,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 				Attributes=0;
 				for (HorzBeam=0;HorzBeam<BytesperRow*ExtendedText;HorzBeam+=ExtendedText)
 				{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 					ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
@@ -6941,7 +6941,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 				curr_gmode = "32 Col. Text";
 				for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam++)
 				{										
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 					ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
@@ -7019,7 +7019,7 @@ case 128+0: //Bpp=0 Sr=0 1BPP Stretch=1
 	curr_gmode = "HSCREEN 3";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=1
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 8);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7069,7 +7069,7 @@ case 128+2:	//Bpp=0 Sr=2
 	curr_gmode = "gmode5";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=2
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7114,7 +7114,7 @@ case 128+2:	//Bpp=0 Sr=2
 			YStride -= Xpitch;
 		}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + (HorzBeam + 1) * 16);
 #endif
 		szSurface32[YStride+=1]=Palette32Bit[ 1 & (WidePixel>>15)];
@@ -7166,7 +7166,7 @@ case 128+6: //Bpp=0 Sr=6
 	curr_gmode = "gmode6";
 for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=4
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	ProcessCpuLine(HorzCenter + HorzBeam * 32);
 #endif
 	WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7319,7 +7319,7 @@ case 128+14: //Bpp=0 Sr=14
 	curr_gmode = "gmode7";
 for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=8
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	ProcessCpuLine(HorzCenter + HorzBeam * 64);
 #endif
 	WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7594,7 +7594,7 @@ case 128+16: //BPP=1 Sr=0  2BPP Stretch=1
 	curr_gmode = "gmode8";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=1
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 4);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7628,7 +7628,7 @@ case 128+18: //Bpp=1 Sr=2
 	curr_gmode = "HSCREEN 1";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=2
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 8);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7681,7 +7681,7 @@ case 128+22: //Bpp=1 Sr=6
 	curr_gmode = "gmode10";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=4
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7770,7 +7770,7 @@ case 128+30: //Bpp=1 Sr=14
 	curr_gmode = "gmode11";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=8
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 32);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -7916,7 +7916,7 @@ case 128+31: //Bpp=1 Sr=15 2BPP Stretch=16
 	curr_gmode = "gmode12";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=16
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 64);
 #endif
 
@@ -8191,7 +8191,7 @@ case 128+32: //Bpp=2 Sr=0 4BPP Stretch=1
 	curr_gmode = "gmode13";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //4bbp Stretch=1
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 2);
 #endif
 
@@ -8218,7 +8218,7 @@ case 128+34: //Bpp=2 Sr=2
 	curr_gmode = "HSCREEN 2";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //4bbp Stretch=2
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 4);
 #endif
 
@@ -8238,7 +8238,7 @@ case 128+34: //Bpp=2 Sr=2
 			YStride -= Xpitch;
 		}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + (HorzBeam+1) * 4);
 #endif
 		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
@@ -8265,7 +8265,7 @@ case 128+38: //Bpp=2 Sr=6
 	curr_gmode = "gmode15";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //4bbp Stretch=4
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 8);
 #endif
 
@@ -8323,7 +8323,7 @@ case 128+46: //Bpp=2 Sr=14
 	curr_gmode = "gmode16";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //4bbp Stretch=8
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 
@@ -8406,7 +8406,7 @@ case 128+47: //Bpp=2 Sr=15 4BPP Stretch=16
 	curr_gmode = "gmode17";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //4bbp Stretch=16
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 32);
 #endif
 
@@ -8571,7 +8571,7 @@ case 192+0: //Bpp=0 Sr=0 1BPP Stretch=1
 	curr_gmode = "gmode18";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=1
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 8);
 #endif
 
@@ -8635,12 +8635,12 @@ case 192+2:	//Bpp=0 Sr=2
 	{
 		for (HorzBeam = 0; HorzBeam < BytesperRow; HorzBeam += 2) //1bbp Stretch=2
 		{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 			ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 			WidePixel = WideBuffer[(VidMask & (Start + (unsigned char)(Hoffset + HorzBeam))) >> 1];
 			//************************************************************************************
-#if !USE_NEWTIMING
+#if !USE_GIME_LINELOG
 			if (!pmode4MonType && BoarderColor32 == 0xFFFFFF)
 			{ //Pcolor
 				for (Bit = 7; Bit >= 0; Bit--)
@@ -8773,7 +8773,7 @@ case 192+2:	//Bpp=0 Sr=2
 					YStride -= Xpitch;
 				}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 				ProcessCpuLine(HorzCenter + (HorzBeam + 1) * 16);
 #endif
 
@@ -8829,7 +8829,7 @@ case 192+6: //Bpp=0 Sr=6
 	curr_gmode = "gmode20 (PMODE0 / PMODE2)";
 for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=4
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	ProcessCpuLine(HorzCenter + HorzBeam * 32);
 #endif
 	WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -8874,7 +8874,7 @@ for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=4
 		YStride -= Xpitch;
 	}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	ProcessCpuLine(HorzCenter + HorzBeam * 32 + 16);
 #endif
 
@@ -8917,7 +8917,7 @@ for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=4
 		szSurface32[YStride += 1] = Palette32Bit[PaletteIndex + (1 & WidePixel)];
 		YStride -= Xpitch;
 	}
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	ProcessCpuLine(HorzCenter + HorzBeam * 32 + 32);
 #endif
 	szSurface32[YStride+=1]=Palette32Bit[PaletteIndex+( 1 & (WidePixel>>15))];
@@ -8960,7 +8960,7 @@ for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=4
 		YStride -= Xpitch;
 	}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	ProcessCpuLine(HorzCenter + HorzBeam * 32 + 48);
 #endif
 
@@ -9016,7 +9016,7 @@ case 192+14: //Bpp=0 Sr=14
 	curr_gmode = "gmode21";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=8
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 64);
 #endif
 	WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -9291,7 +9291,7 @@ case 192+16: //BPP=1 Sr=0  2BPP Stretch=1
 	curr_gmode = "gmode22";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=1
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 4);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -9325,7 +9325,7 @@ case 192+18: //Bpp=1 Sr=2
 	curr_gmode = "gmode23";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=2
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 8);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -9378,7 +9378,7 @@ case 192+22: //Bpp=1 Sr=6
 	curr_gmode = "gmode24 (PMODE1 / PMODE3)";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=4
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -9422,7 +9422,7 @@ case 192+22: //Bpp=1 Sr=6
 			YStride -= Xpitch;
 		}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + (HorzBeam + 1) * 16);
 #endif
 
@@ -9479,7 +9479,7 @@ case 192+30: //Bpp=1 Sr=14
 	curr_gmode = "gmode25";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=8
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 32);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -9625,7 +9625,7 @@ case 192+31: //Bpp=1 Sr=15 2BPP Stretch=16
 	curr_gmode = "gmode26";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=16
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 64);
 #endif
 		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
@@ -9931,10 +9931,10 @@ case 192+63: //Bpp=3 Sr=15
 
 } //END SWITCH
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 
 	// draw right side border:
-	if ((HorzCenter != 0) /* && (BoarderChange>0)*/)
+	if ((HorzCenter != 0) && BoarderDue())
 	{
 		for (unsigned short x = 0;x < HorzCenter;x++)
 		{
@@ -9958,7 +9958,9 @@ case 192+63: //Bpp=3 Sr=15
 void GimeGpu::DrawTopBoarder8(SystemState *DTState)
 {
 	unsigned short x;
-#if !USE_NEWTIMING
+#if USE_GIME_LINELOG
+	if (!BoarderDue()) return;
+#else
 	if (BoarderChange==0)
 		return;
 #endif
@@ -9974,7 +9976,9 @@ void GimeGpu::DrawTopBoarder8(SystemState *DTState)
 void GimeGpu::DrawTopBoarder16(SystemState *DTState)
 {
 	unsigned short x;
-#if !USE_NEWTIMING
+#if USE_GIME_LINELOG
+	if (!BoarderDue()) return;
+#else
 	if (BoarderChange==0)
 		return;
 #endif
@@ -9994,14 +9998,16 @@ void GimeGpu::DrawTopBoarder24(SystemState * /*DTState*/)
 void GimeGpu::DrawTopBoarder32(SystemState *DTState)
 {
 	unsigned short x;
-#if !USE_NEWTIMING
+#if USE_GIME_LINELOG
+	if (!BoarderDue()) return;
+#else
 	if (BoarderChange==0)
 		return;
 #endif
 
 	for (x=0;x<DTState->WindowSize.w;x++)
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(x & (~15));
 #endif
 		DTState->PTRsurface32[x +((DTState->LineCounter*2)*DTState->SurfacePitch)]=BoarderColor32;
@@ -10018,7 +10024,9 @@ void GimeGpu::DrawTopBoarder32(SystemState *DTState)
 
 void GimeGpu::DrawBottomBoarder8(SystemState *DTState)
 {
-#if !USE_NEWTIMING
+#if USE_GIME_LINELOG
+	if (!BoarderDue()) return;
+#else
 	if (BoarderChange==0) return;
 #endif
 	int ndx = 2 * (LinesperScreen + VertCenter + DTState->LineCounter);
@@ -10031,7 +10039,9 @@ void GimeGpu::DrawBottomBoarder8(SystemState *DTState)
 
 void GimeGpu::DrawBottomBoarder16(SystemState *DTState)
 {
-#if !USE_NEWTIMING
+#if USE_GIME_LINELOG
+	if (!BoarderDue()) return;
+#else
 	if (BoarderChange==0) return;
 #endif
 	int ndx = 2 * (LinesperScreen + VertCenter + DTState->LineCounter);
@@ -10048,7 +10058,9 @@ void GimeGpu::DrawBottomBoarder24(SystemState * /*DTState*/)
 
 void GimeGpu::DrawBottomBoarder32(SystemState *DTState)
 {
-#if !USE_NEWTIMING
+#if USE_GIME_LINELOG
+	if (!BoarderDue()) return;
+#else
 	if (BoarderChange==0) return;
 #endif
 	int ndx = 2 * (LinesperScreen + VertCenter + DTState->LineCounter);
@@ -10059,7 +10071,7 @@ void GimeGpu::DrawBottomBoarder32(SystemState *DTState)
 	int x = 0;
 	while (cnt--)
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(x & (~15));
 #endif
 
@@ -10100,7 +10112,7 @@ void GimeGpu::SetGimeVdgMode(unsigned char VdgMode) //3 bits from SAM Registers
 
 void GimeGpu::SetGimeVdgMode2(unsigned char Vdgmode2) //5 bits from PIA Register
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	auto changed = CC2VDGPiaMode ^ Vdgmode2;
 	CC2VDGPiaMode = Vdgmode2;
 
@@ -10178,7 +10190,7 @@ void GimeGpu::SetCompatMode(unsigned char Register)
 
 void GimeGpu::SetGimePalette(unsigned char palette,unsigned char color) 
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	if (mImmediate)
 	{
 		Palette[palette] = color & 63;
@@ -10230,7 +10242,7 @@ void GimeGpu::SetGimeVmode(unsigned char vmode)
 
 void GimeGpu::SetGimeVres(unsigned char vres)
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	if (CC3Vres != vres)
 	{
 		CC3Vres = vres;
@@ -10248,7 +10260,7 @@ void GimeGpu::SetGimeVres(unsigned char vres)
 
 void GimeGpu::SetGimeHorzOffset(unsigned char data)
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	if (mImmediate)
 	{
 		Hoffset = (data << 1);
@@ -10273,9 +10285,10 @@ void GimeGpu::SetGimeHorzOffset(unsigned char data)
 
 void GimeGpu::SetGimeBoarderColor(unsigned char data)
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	if (mImmediate)
 	{
+		if (CC3BoarderColor != (data & 63)) BoarderChanged();
 		CC3BoarderColor = data & 63;
 		BoarderColor8 = ((CC3BoarderColor & 63) | 128);
 		BoarderColor16 = PaletteLookup16[MonType][CC3BoarderColor & 63];
@@ -10283,6 +10296,7 @@ void GimeGpu::SetGimeBoarderColor(unsigned char data)
 	}
 	else PushLineUpdate([=]()
 	{
+		if (CC3BoarderColor != (data & 63)) BoarderChanged();
 		CC3BoarderColor = data & 63;
 		BoarderColor8 = ((CC3BoarderColor & 63) | 128);
 		BoarderColor16 = PaletteLookup16[MonType][CC3BoarderColor & 63];
@@ -10324,7 +10338,7 @@ void GimeGpu::SetLinesperScreen(unsigned char Lines)
 	BottomOffScreen = BottomOffScreenTable[Lines];
 }
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 //
 // Setup color set bit
 //
@@ -10367,6 +10381,7 @@ void GimeGpu::SetupColorSet(unsigned char set)
 	}
 	BoarderColor8 = ((CC3BoarderColor & 63) | 128);
 	BoarderColor16 = PaletteLookup16[MonType][CC3BoarderColor & 63];
+	if (BoarderColor32 != PaletteLookup32[MonType][CC3BoarderColor & 63]) BoarderChanged();
 	BoarderColor32 = PaletteLookup32[MonType][CC3BoarderColor & 63];
 	auto Temp1 = (CC2VDGPiaMode & 1) << 1 | (Bpp & 1);
 	static unsigned int CC2PaletteSet[4] = { 8,0,10,4 };
@@ -10378,10 +10393,8 @@ void GimeGpu::SetupColorSet(unsigned char set)
 //
 // Process changes that occurred at horizontal pixel position.
 //
-void GimeGpu::ProcessCpuLine(unsigned int pixelx)
+void GimeGpu::ApplyCpuLine(unsigned int pixelx)
 {
-	if (mCpuLine.Index >= mCpuLine.Data.size()) return;
-
 	//  - hsync -|-bp-|-lb-|- active area -|-rb-|- fp -|
 	//           _______________________________________
 	//  ________/                                       \  hsync
@@ -10390,8 +10403,12 @@ void GimeGpu::ProcessCpuLine(unsigned int pixelx)
 	auto elsapsedPixelTime = mLeftDraw + pixelx;
 	while (mCpuLine.Index < mCpuLine.Data.size() && mCpuLine.Data[mCpuLine.Index].first < elsapsedPixelTime)
 		mCpuLine.Data[mCpuLine.Index++].second();
+#if !USE_NEWTIMING
+	mCpuLine.Pending = mCpuLine.Index < mCpuLine.Data.size();
+#endif
 }
 
+#if USE_NEWTIMING
 //
 // Mark the beginning of a raster and capture per line variables.
 //
@@ -10432,11 +10449,67 @@ void GimeGpu::PushLineUpdate(UpdateFunction func)
 	auto elapsed = now - mCpuLine.LineStartClock;
 	mCpuLine.Data.push_back({ elapsed, func });
 }
-#endif // USE_NEWTIMING
+#else // !USE_NEWTIMING
+
+extern double CoCoRasterClock();
+
+//
+// Push raster update to the log to be applied whilst drawing the raster.
+//
+void GimeGpu::PushLineUpdate(UpdateFunction func)
+{
+	mCpuLine.Data.push_back({ CoCoRasterClock(), func });
+	mCpuLine.Pending = true;
+}
+
+//
+// The line about to run will be drawn, log changes from here on.
+//
+void GimeGpu::BeginLineLog()
+{
+	if (!mImmediate) return;
+	mImmediate = false;
+	NewHoffset = Hoffset;
+}
+
+//
+// The raster is drawn. Apply what it did not reach, keeping any change made
+// after its end (an instruction can run past it) for the next one.
+//
+void GimeGpu::NextLineLog()
+{
+	auto& log = mCpuLine.Data;
+	Hoffset = NewHoffset;
+	if (log.empty()) return;
+	while (mCpuLine.Index < log.size() && log[mCpuLine.Index].first < CLK_LINE)
+		log[mCpuLine.Index++].second();
+	log.erase(log.begin(), log.begin() + mCpuLine.Index);
+	for (auto& e : log)
+		e.first -= CLK_LINE;
+	mCpuLine.Index = 0;
+	mCpuLine.Pending = !log.empty();
+}
+
+//
+// Following lines are not drawn, changes apply as they are made.
+//
+void GimeGpu::EndLineLog()
+{
+	if (mImmediate) return;
+	while (mCpuLine.Index < mCpuLine.Data.size())
+		mCpuLine.Data[mCpuLine.Index++].second();
+	mCpuLine.Data.clear();
+	mCpuLine.Index = 0;
+	mCpuLine.Pending = false;
+	Hoffset = NewHoffset;
+	mImmediate = true;
+}
+#endif // !USE_NEWTIMING
+#endif // USE_GIME_LINELOG
 
 void GimeGpu::SetupDisplay()
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	static unsigned int CC2Bpp[8] = { 1,0,1,0,1,0,1,0 };
 	static unsigned int CC2LinesperRow[8] = { 12,3,3,2,2,1,1,1 };
 	static unsigned int CC3LinesperRow[8] = { 1,1,2,8,9,10,11,16 };
@@ -10489,7 +10562,7 @@ void GimeGpu::SetupDisplay()
 		if (GraphicsMode)
 		{
 			Bpp = CC2Bpp[(CC2VDGPiaMode & 15) >> 1];
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 			SetupColorSet(CC2VDGPiaMode & 1);
 #else
 			ColorSet = (CC2VDGPiaMode & 1);
@@ -10500,7 +10573,7 @@ void GimeGpu::SetupDisplay()
 			BoarderChange = 3;
 #endif
 			BytesperRow=CC2BytesperRow[ (CC2VDGPiaMode & 15) >>1 ];
-#if !USE_NEWTIMING
+#if !USE_GIME_LINELOG
 			Temp1= (CC2VDGPiaMode &1) << 1 | (Bpp & 1);
 			PaletteIndex=CC2PaletteSet[Temp1];
 #endif
@@ -10511,7 +10584,7 @@ void GimeGpu::SetupDisplay()
 			BytesperRow=32;
 			InvertAll= (CC2VDGPiaMode & 4)>>2;
 			LowerCase= (CC2VDGPiaMode & 2)>>1;
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 			SetupColorSet(CC2VDGPiaMode & 1);
 #else
 			ColorSet = (CC2VDGPiaMode & 1);
@@ -10572,7 +10645,7 @@ void GimeGpu::SetupDisplay()
 	BoarderColor32=PaletteLookup32[MonType][CC3BoarderColor & 63];
 	NewStartofVidram =(NewStartofVidram & VidMask)+DistoOffset; //DistoOffset for 2M configuration
 	MasterMode= (GraphicsMode <<7) | (CompatMode<<6)  | ((Bpp & 3)<<4) | (Stretch & 15);
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	auto hres = ((CC3Vres >> 2) & 7);
 	auto hr2 = (hres >> 2) & 1;
 	auto hr0 = hres & 1;
@@ -10738,7 +10811,7 @@ void GimeGpu::MakeCMPpalette()
 
 unsigned char GimeGpu::SetMonitorType(unsigned char Type)
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	if (Type != QUERY)
 	{
 		MonType = Type & 1;
@@ -10772,7 +10845,7 @@ unsigned char GimeGpu::SetMonitorType(unsigned char Type)
 
 void GimeGpu::SetPaletteType()
 {
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	int tmp = CC3BoarderColor;
 	SetGimeBoarderColor(0);
 	MakeCMPpalette();
@@ -10881,7 +10954,7 @@ void GimeGpu::RenderPMODE4NTSC(Surface32 surface32, size_t surfaceDest, int Xpit
 	// for each coco byte
 	for (; HorzBeam < BytesperRow; ++HorzBeam) 
 	{
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 		ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
 
@@ -10895,7 +10968,7 @@ void GimeGpu::RenderPMODE4NTSC(Surface32 surface32, size_t surfaceDest, int Xpit
 		}
 	}
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	ProcessCpuLine(HorzCenter + BytesperRow * 16);
 #endif
 

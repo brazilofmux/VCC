@@ -35,10 +35,12 @@ struct GimeGpu
 {
 	using Surface32 = VCC::VideoArray<unsigned int, 640 * 480>;
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	template <typename A, typename B> using Pair = std::pair<A, B>;
 	template <typename T> using Vector = std::vector<T>;
 	using UpdateFunction = std::function<void()>;
+#endif
+#if USE_NEWTIMING
 	using SyncFunction = std::function<void(int)>;
 
 	GimeGpu(SyncFunction hSync, SyncFunction vSync);
@@ -173,17 +175,25 @@ struct GimeGpu
 	void UpdateScreen32(SystemState* USState32);
 	void UpdateScreen32To(unsigned char* buffer, unsigned int* surface, int lineCounter, int surfacePitch, bool scanLines);
 
-#if USE_NEWTIMING
+#if USE_GIME_LINELOG
 	void SetupColorSet(unsigned char set);
 
+	// push a change into the line history
+	void PushLineUpdate(UpdateFunction func);
+#endif
+#if USE_GIME_LINELOG && !USE_NEWTIMING
+	// log changes while lines are drawn, see coco3.cpp
+	void BeginLineLog();
+	void NextLineLog();
+	void EndLineLog();
+#endif
+
+#if USE_NEWTIMING
 	// mark the beginning of a new line ready to capture events
 	void BeginCpuLine();
 
 	// finalize the current line
 	void EndCpuLine();
-
-	// push a change into the line history
-	void PushLineUpdate(UpdateFunction func);
 
 	// updates the timer value (on write to $ff94/$ff95)
 	void SetTimer(unsigned int time);
@@ -205,6 +215,39 @@ private:
 	static void MakeRGBPalette();
 	static void MakeCMPpalette();
 
+#if USE_GIME_LINELOG
+	// process changes up to pixel x coordinate
+	void ProcessCpuLine(unsigned int pixelx)
+	{
+#if USE_NEWTIMING
+		if (mCpuLine.Index < mCpuLine.Data.size()) ApplyCpuLine(pixelx);
+#else
+		if (mCpuLine.Pending) ApplyCpuLine(pixelx);
+#endif
+	}
+	void ApplyCpuLine(unsigned int pixelx);
+
+	// true when the borders need painting on this raster
+	bool BoarderDue() const
+	{
+#if USE_NEWTIMING
+		return true;
+#else
+		return BoarderChange > 0 || !mCpuLine.Data.empty();
+#endif
+	}
+
+	// note a change of border color, it is painted for the next few frames
+	void BoarderChanged()
+	{
+#if !USE_NEWTIMING
+		BoarderChange = 3;
+#endif
+	}
+
+	static auto constexpr CLK_LINE = 912;
+#endif
+
 #if USE_NEWTIMING
 	void TimerRestart();
 
@@ -216,9 +259,6 @@ private:
 
 	// decrement the timer counter and set interrupt at zero
 	void DecrementTimerAndSet();
-
-	// process changes up to pixel x coordinate
-	void ProcessCpuLine(unsigned int pixelx);
 
 	// draw regions (top, active, bottom)
 	void DrawTopBorder();
@@ -244,7 +284,6 @@ private:
 	static auto constexpr VSYNC_RISE = 4;
 
 	static auto constexpr CLK_HSYNC = 80;
-	static auto constexpr CLK_LINE = 912;
 	static auto constexpr CLK_TIMER_IRQ_ISSUE_DELAY = 16; // 3.3
 	static auto constexpr CLK_TIMER_IRQ_RESET_DELAY = 8; // 3.4
 	static auto constexpr CLK_TIMER_DECR_DELAY = 912 - 16;
@@ -273,6 +312,22 @@ private:
 	bool mImmediate;			// flag when instance is immediate mode
 	SyncFunction mHSync;		// called on hsync
 	SyncFunction mVSync;		// called on vsync
+#elif USE_GIME_LINELOG
+	// Same log, timestamped in fractional clocks by CoCoRasterClock
+	struct CpuLineUpdates
+	{
+		size_t Index = 0;
+		bool Pending = false;	// Index < Data.size(), tested per character
+		Vector<Pair<double, UpdateFunction>> Data;
+	};
+
+	CpuLineUpdates mCpuLine;	// the line history
+	int mClockVSyncFall = 0;	// vsync fall time from last hsync fall
+	int mClockHSync = 0;		// hsync (gime)
+	int mLeftEdge = 0;			// pixels to left screen edge
+	int mRightEdge = 0;			// pixels to right screen edge
+	int mLeftDraw = 0;			// offset from real pixel to left screen edge
+	bool mImmediate = true;		// changes apply as made, not logged
 #endif
 };
 
