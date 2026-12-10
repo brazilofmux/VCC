@@ -570,11 +570,29 @@ found two older bugs of ours:
 - With VCC_NO_FASTMEM the arm64 JIT did not sync the cycle count before
   memory helpers, so every port access in that tier saw a stale time.
 
-Not done: the GIME horizontal interrupt fires at the hsync fall, where
-upstream puts it at the right edge of the picture, so a palette change
-made in that handler lands late. It is guest-visible timing and needs
-its own change. Interrupts still arrive at block boundaries, and writes
-to video memory are not logged (nor are they upstream).
+The GIME horizontal interrupt now fires at the right edge of the
+picture, 759 or 825 clocks after the hsync fall, where upstream puts it.
+It used to fire at the fall, so colors changed by its handler landed
+late. It is a heap event that runs only while $FF92 or $FF93 enables it,
+so it no longer ends scanline bursts: a program using it runs about 17%
+faster than before. The PIA hsync interrupt still fires at the fall and
+still forces single lines.
+
+tests/hsint.sh counts the interrupts and checks where a band drawn from
+one lands, against arithmetic, in 32 and 40 columns. It found three
+drawing bugs:
+
+- Writes by a block that ran from the last undrawn line into the first
+  drawn one were applied at once. Logging now starts one line early.
+- The last visible row was painted without a line of its own. It is now
+  the first of the offscreen lines, and the line count is unchanged.
+- In text with attributes a change landed at half its distance across
+  the screen, because HorzBeam counts attribute bytes. Upstream's code
+  has this bug too.
+
+Not done: interrupts still arrive at block boundaries, and writes to
+video memory are not logged (nor are they upstream). Positions follow
+upstream's tables and have not been compared with a real CoCo 3.
 
 Verified on the Mac: bands exactly 80 pixels wide; identical pictures
 with and without the JIT; twelve ordinary screens identical to the old

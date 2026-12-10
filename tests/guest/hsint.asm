@@ -1,0 +1,83 @@
+* GIME horizontal interrupt. Counts HSYNC FIRQs over ten frames and
+* prints the total (262 lines each, so 2620, give or take one at either
+* end), then draws with them forever: SYNC wakes a fixed time after the
+* interrupt, so a red band in the border marks where it fired. Entered
+* at start+3 the band is in palette 0, the 40 column background.
+OUTCH   equ     $A002           ; [vector] print char in A
+OUTNUM  equ     $BDCC           ; Color BASIC: print D as unsigned decimal
+FIRQV   equ     $010F           ; BASIC's RAM jump vector
+HRWIDTH equ     $E7             ; BASIC: 0 for 32 columns
+
+        org     $3000
+start   lbra    begin
+        lda     #$B0
+        sta     red+2
+        sta     black+2
+begin   orcc    #$50
+        ldx     FIRQV
+        stx     save
+        lda     FIRQV+2
+        sta     save+2
+        lda     #$7E
+        sta     FIRQV
+        ldx     #count1
+        stx     FIRQV+1
+        lda     #$DC            ; BASIC's INIT0 plus GIME FIRQ
+        tst     HRWIDTH
+        beq     init
+        lda     #$5C            ; the same without CoCo 2 mode
+init    sta     $FF90
+        sta     $FFD9           ; fast: the handler must fit in a line
+        clr     $FF92
+        lda     $FF93
+        lda     #$10            ; HSYNC FIRQ
+        sta     $FF93
+        bsr     vsync
+        ldd     #0
+        std     count
+        andcc   #$BF
+        ldb     #10
+frames  bsr     vsync
+        decb
+        bne     frames
+        orcc    #$50
+        clr     $FF93           ; BASIC unmasks to print on 40 columns
+        tst     $FF93
+        ldx     save
+        stx     FIRQV
+        lda     save+2
+        sta     FIRQV+2
+        sta     $FFD8
+        lda     #'H
+        jsr     [OUTCH]
+        ldd     count
+        jsr     OUTNUM
+        lda     #13
+        jsr     [OUTCH]
+        orcc    #$50
+        lda     #$10
+        sta     $FF93
+        lda     #$24            ; red
+line    tst     $FF93           ; acknowledge
+        sync                    ; FIRQ is masked, so just carry on
+        ldb     #5              ; 27 cycles
+delay   decb
+        bne     delay
+red     sta     $FF9A
+black   stb     $FF9A           ; black
+        bra     line
+
+vsync   tst     $FF02           ; clear the field sync flag
+vwait   tst     $FF03
+        bpl     vwait
+        rts
+
+count1  tst     $FF93
+        inc     count+1
+        bne     count2
+        inc     count
+count2  rti
+
+save    rmb     3
+count   rmb     2
+        end     start
