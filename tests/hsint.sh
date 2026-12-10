@@ -12,13 +12,14 @@
 #     Upstream's own build (e5ca3c4) draws both at the same places.
 #  3. a background change in 40 column text lands at that same place
 #  4. a FIRQ handler's band: the instruction under way (0 to 3 cycles
-#     left), one more while the latch settles (3 or 4), 10 to enter, the
-#     vector's LBRA and JMP (9) and 4 to the write come to 105 to 169, so
-#     112 to 176 on every line. An interrupt that is delivered late, or a
-#     second time after its handler returns, falls outside.
+#     left), 10 to enter, the vector's LBRA and JMP (9) and 4 to the write
+#     come to 57 to 105, so 64 to 112 on every line, as upstream draws it.
+#     An interrupt that is delivered late, or a second time after its
+#     handler returns, falls outside.
 #  5. the same in every tier, on every visible line. A line is 56.9998
-#     cycles by the clock constants in defines.h, so about once in 4,100
-#     lines the CPU slips a cycle: one line (two rows) may be 16 late.
+#     cycles by the clock constants in defines.h, so the CPU slides
+#     against the raster by a pixel every 256 lines. Where the band
+#     meets a 16 pixel step it may be drawn one step off for a few lines.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tools/coco-run tests/guest/hsint.asm >/dev/null 2>&1
@@ -38,7 +39,7 @@ OnBoot=fd502.dll
 DiskRom=1
 Disk#0=$W/hsint.dsk
 INI
-for mode in 32:224 40:288 text:288 firq:112; do
+for mode in 32:224 40:288 text:288 firq:64; do
     run=EXEC; [ "${mode%:*}" != text ] || run=EXEC12291    # start+3
     [ "${mode%:*}" != firq ] || run=EXEC12294                       # start+6
     setup=""; [ "${mode%:*}" = 32 ] || [ "${mode%:*}" = firq ] || setup=$'WIDTH40\n~~~~'
@@ -61,12 +62,12 @@ for y in rows:
     r = [d[(y*640+x)*4:(y*640+x)*4+3] for x in range(640)]
     t = [x for x in range(1, 640) if r[x] != r[x-1]]
     if "firq" in sys.argv[3]:
-        if len(t) != 2 or not at <= t[0] <= at + 64 or t[1] != t[0] + 80:
-            sys.exit(f"  FAIL: {sys.argv[3]}: row {y} band at {t}, want it to start in {at}..{at + 64}")
+        if len(t) != 2 or not at <= t[0] <= at + 48 or t[1] != t[0] + 80:
+            sys.exit(f"  FAIL: {sys.argv[3]}: row {y} band at {t}, want it to start in {at}..{at + 48}")
         continue
-    if t == [at + 16, at + 80] or t == [at + 16, at + 96]:
+    if len(t) == 2 and t != [at, at + 80] and all(abs(x - w) <= 16 for x, w in zip(t, [at, at + 80])):
         slips += 1
-        if slips <= 2: continue
+        if slips <= 8: continue                 # two rows to a line
     if t != [at, at + 80]: sys.exit(f"  FAIL: {sys.argv[3]}: row {y} band at {t}, want {[at, at + 80]}")
 PY
     done

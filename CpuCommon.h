@@ -32,9 +32,9 @@ static inline bool CC(char flag)
 //
 // Interrupt lines reading from output of the latch
 //
-static inline bool FIRQ() { return InterruptLatch.Q & Bit(INT_FIRQ) ? true : false; }
-static inline bool IRQ() { return InterruptLatch.Q & Bit(INT_IRQ) ? true : false; }
-static inline bool NMI() { return InterruptLatch.Q & Bit(INT_NMI) ? true : false; }
+static inline bool FIRQ() { return InterruptLatch & Bit(INT_FIRQ) ? true : false; }
+static inline bool IRQ() { return InterruptLatch & Bit(INT_IRQ) ? true : false; }
+static inline bool NMI() { return InterruptLatch & Bit(INT_NMI) ? true : false; }
 
 //
 // The OR of all interrupt lines, maintained incrementally: asserts OR
@@ -56,22 +56,22 @@ static inline void RecomputeInterruptOR()
 //
 static inline void LatchInterrupts()
 {
-	// clock next input
-	InterruptLatch.Clock(InterruptLineOR);
+	// One stage: an interrupt is taken after the instruction it arrives
+	// in. Slices end on that boundary (coco3.cpp), so no further delay.
+	InterruptLatch = InterruptLineOR;
 }
 
 //
-// Nothing asserted and nothing in flight through the latch: the
-// dispatch loop can skip the latch clock and all interrupt checks.
+// Nothing asserted, now or when last latched: the dispatch loop can skip
+// the latch and all interrupt checks.
 //
 static inline bool InterruptsQuiet()
 {
-	return (InterruptLineOR | InterruptLatch.D | InterruptLatch.Q) == 0;
+	return (InterruptLineOR | InterruptLatch) == 0;
 }
 
 //
-// An asserted line that the condition codes let through. Reads the lines
-// themselves, so it can be true a pass or two before the latch shows it.
+// An asserted line that the condition codes let through.
 //
 static inline bool InterruptDeliverable()
 {
@@ -93,20 +93,6 @@ static inline void ChargeWake()
 }
 
 //
-// A block has run. The latch is clocked by every instruction, so by its end
-// the lines have been through. The dispatch loop clocks once more before it
-// looks; without this the request a short handler has just acknowledged is
-// still in the latch at its RTI, and is delivered a second time.
-//
-static inline bool LatchAfterBlock()
-{
-	if (InterruptsQuiet())
-		return false;
-	LatchInterrupts();
-	return true;
-}
-
-//
 // Clear the nmi interrupt
 //
 static inline void ClearNMI()
@@ -124,6 +110,6 @@ static inline void ClearInterrupts()
 	for (int is = 0; is < IS_MAX; ++is)
 		InterruptLine[is] = 0;
 	InterruptLineOR = 0;
-	InterruptLatch.Reset();
+	InterruptLatch = 0;
 }
 

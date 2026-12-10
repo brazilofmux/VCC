@@ -187,24 +187,24 @@ struct Hd6309State
 	// Chain-stub context (block linking): interrupt lines, sync/halt
 	// flags, and the dispatch budget live INSIDE the CPU state block so
 	// the emitted stub reaches everything off one base register instead
-	// of materializing an imm64 per operand. The five pending flags -
-	// interrupt-line OR, both latch stages, SYNC wait, halted-insn -
+	// of materializing an imm64 per operand. The four pending flags -
+	// interrupt-line OR, the latch, SYNC wait, halted-insn -
 	// are packed into one 8-aligned, zero-padded quadword so a single
 	// 64-bit load answers "any reason to return to the dispatcher".
 	uint64_t      ChainRuns = 0;        // stub transitions (VCC_JIT_STATS)
 	int           ChainCycleFor = 0;    // dispatch budget (gCycleFor)
 	uint32_t      ChainGeneration = 1;  // mirror of blockCache generation
 	unsigned char ChainIntOR = 0;       // +0: OR of InterruptLine[]
-	VCC::DFF      ChainIntLatch;        // +1: D, +2: Q
-	unsigned char ChainSyncWaiting = 0; // +3
-	unsigned char ChainHaltedPending = 0; // +4
+	unsigned char ChainIntLatch = 0;    // +1: the lines as last latched
+	unsigned char ChainSyncWaiting = 0; // +2
+	unsigned char ChainHaltedPending = 0; // +3
 	// Would the dispatcher act right now? Deliverable interrupt (lines
 	// vs CC masks - masked lines do NOT set this, unlike the raw OR),
 	// SYNC wait, or halted-insn. One byte the chain stub and thunk
 	// loop back-edges test with a single load. Maintained by
 	// RecomputeChainBreak at every input mutation site.
-	unsigned char ChainBreak = 0;         // +5
-	unsigned char ChainPad[2] = {0,0};    // +6..7: always zero
+	unsigned char ChainBreak = 0;         // +4
+	unsigned char ChainPad[3] = {0,0,0};  // +5..7: always zero
 	// Spill slot for emitted code (e.g. an RMW effective address held
 	// across a slow-path helper call that clobbers the scratch regs).
 	uint16_t      JitScratch16 = 0;
@@ -237,7 +237,7 @@ static int stemp32;
 static unsigned char temp8; 
 static unsigned char InterruptLine[IS_MAX] = { 0 };
 static unsigned char& InterruptLineOR = cpu_state.ChainIntOR;
-static VCC::DFF& InterruptLatch = cpu_state.ChainIntLatch;
+static unsigned char& InterruptLatch = cpu_state.ChainIntLatch;
 static unsigned char Source=0,Dest=0;
 static unsigned char postbyte=0;
 static short unsigned postword=0;
@@ -250,20 +250,10 @@ static int& gCycleFor = cpu_state.ChainCycleFor;
 static inline void RecomputeChainBreak()
 {
 	const unsigned char OR = cpu_state.ChainIntOR;
-	// A latch out of step with the lines must also break the chain:
-	// the dispatcher's per-pass Clock() is what drains a stale stage,
-	// and a chain that never comes home leaves a delivered interrupt
-	// sitting in Q. The next bail - a whole scanline burst later -
-	// would then re-deliver it as a phantom after RTI cleared the
-	// mask. Two passes settle the latch (Q=D=lines) and the recompute
-	// after them lets the chain re-link.
-	const bool latch_settling = (cpu_state.ChainIntLatch.D != OR) ||
-	                            (cpu_state.ChainIntLatch.Q != OR);
 	cpu_state.ChainBreak = (unsigned char)(
 		((OR & (1u << INT_NMI)) ||
 		 ((OR & (1u << INT_FIRQ)) && !cpu_state.cc[F]) ||
 		 ((OR & (1u << INT_IRQ)) && !cpu_state.cc[I]) ||
-		 latch_settling ||
 		 cpu_state.ChainSyncWaiting || cpu_state.ChainHaltedPending) ? 1 : 0);
 }
 
@@ -747,7 +737,7 @@ void HD6309Reset()
 	WakeCycles=0;
 	ClearInterrupts();
 	// After ClearInterrupts, never before: it drops every line and resets
-	// the latch, and ChainBreak (which also checks latch settling) must be
+	// the latch, and ChainBreak must be
 	// derived from the cleared state or a chain can run on a stale break.
 	RecomputeChainBreak();
 	PC_REG=MemRead16(VRESET);	//PC gets its reset vector
@@ -8177,10 +8167,8 @@ int HD6309Exec(int CycleFor)
 	while (CycleCounter < gCycleFor) {
 
 
-		// One-compare gate: no line asserted, nothing in flight through
-		// the latch. Clock(0) with D=Q=0 is a no-op and every check
-		// below would be false, so skip the lot.
-		bool settling = false;
+		// One-compare gate: no line asserted and none latched, so every
+		// check below would be false. Skip the lot.
 		if (!InterruptsQuiet())
 		{
 			bool interrupted = false;
@@ -8208,25 +8196,15 @@ int HD6309Exec(int CycleFor)
 			if (interrupted && blockCache.IsRecording())
 				blockCache.CancelRecord();
 
-			// The latch just clocked (and delivery may have changed the
-			// masks), so re-derive ChainBreak: once the latch settles to
-			// the lines, native chains may link again.
+			// Delivery may have changed the masks, so re-derive
+			// ChainBreak: native chains may link again.
 			RecomputeChainBreak();
-
-			// Due, but still in the latch: that takes one instruction,
-			// so run one and not a whole block.
-			settling = InterruptDeliverable();
 		}
 
 		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting && !SyncWaiting)
 		{
-			if (InterruptDeliverable())
-			{
-				++CycleCounter;		// still in the latch
-				continue;
-			}
 			SyncWaiting = 1;
 			RecomputeChainBreak();
 		}
@@ -8242,7 +8220,7 @@ int HD6309Exec(int CycleFor)
 			const CachedBlock* block = blockCache.Lookup(PC_REG);
 			int remaining = gCycleFor - CycleCounter;
 
-			if (block && !settling && block->total_cycles <= remaining + cpu_state.ChainSlack)
+			if (block && block->total_cycles <= remaining + cpu_state.ChainSlack)
 			{
 				if (gBudgetStats) ++gDispFit;
 				// CRITICAL: if a recording is in progress, end it HERE before
@@ -8388,8 +8366,6 @@ int HD6309Exec(int CycleFor)
 							if (JS_Ramp_Clock < 0xFFFF)
 								JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 							PrevCycleCount = CycleCounter;
-							if (LatchAfterBlock())
-								RecomputeChainBreak();
 							if (HaltedInsPending)
 								goto debugger_path;
 							continue;
@@ -8402,8 +8378,6 @@ int HD6309Exec(int CycleFor)
 				if (JS_Ramp_Clock < 0xFFFF)
 					JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 				PrevCycleCount = CycleCounter;
-				if (LatchAfterBlock())
-					RecomputeChainBreak();
 
 				if (HaltedInsPending)
 					goto debugger_path;
@@ -8429,13 +8403,11 @@ int HD6309Exec(int CycleFor)
 				if (blockCache.IsRecording())
 					blockCache.EndRecord(PC_REG, CycleCounter);
 
-				ReplayBlock(block, settling ? CycleCounter + 1 : gCycleFor);
+				ReplayBlock(block, gCycleFor);
 
 				if (JS_Ramp_Clock < 0xFFFF)
 					JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 				PrevCycleCount = CycleCounter;
-				if (!settling && LatchAfterBlock())
-					RecomputeChainBreak();
 				if (HaltedInsPending)
 					goto debugger_path;
 				continue;
@@ -8586,11 +8558,6 @@ debugger_path:
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting && !SyncWaiting)
 		{
-			if (InterruptDeliverable())
-			{
-				++CycleCounter;		// still in the latch
-				continue;
-			}
 			SyncWaiting = 1;
 			RecomputeChainBreak();
 		}

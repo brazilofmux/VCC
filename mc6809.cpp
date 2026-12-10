@@ -69,7 +69,7 @@ static unsigned short temp16;
 static unsigned char temp8;
 static unsigned char InterruptLine[IS_MAX] = { 0 };
 static unsigned char InterruptLineOR = 0;
-static VCC::DFF InterruptLatch;
+static unsigned char InterruptLatch = 0;
 static unsigned char Source=0,Dest=0;
 static unsigned char postbyte=0;
 static short unsigned postword=0;
@@ -551,14 +551,7 @@ int MC6809Exec(int CycleFor)
 		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting)
-		{
-			if (InterruptDeliverable())
-			{
-				++CycleCounter;		// still in the latch
-				continue;
-			}
 			SyncWaiting = 1;
-		}
 		if (SyncWaiting==1)
 			return 0;
 
@@ -567,9 +560,7 @@ int MC6809Exec(int CycleFor)
 			const CachedBlock* block = blockCache.Lookup(pc.Reg);
 			int remaining = CycleFor - CycleCounter;
 
-			// An interrupt due but still in the latch needs one
-			// instruction, not a whole block.
-			if (block && !InterruptDeliverable() && block->total_cycles <= remaining)
+			if (block && block->total_cycles <= remaining)
 			{
 				// We have a cached block and enough budget to execute it
 				// without being interrupted. Run all instructions in a
@@ -585,8 +576,6 @@ int MC6809Exec(int CycleFor)
 				if (JS_Ramp_Clock < 0xFFFF)
 					JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 				PrevCycleCount = CycleCounter;
-				if (block->num_insns > 1)
-					LatchAfterBlock();
 
 				if (HaltedInsPending)
 					goto debugger_path;
@@ -672,14 +661,7 @@ debugger_path:
 		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting)
-		{
-			if (InterruptDeliverable())
-			{
-				++CycleCounter;		// still in the latch
-				continue;
-			}
 			SyncWaiting = 1;
-		}
 		if (SyncWaiting==1)
 			return 0;
 
