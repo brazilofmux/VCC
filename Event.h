@@ -88,6 +88,12 @@ namespace VCC
         void Tick(Cycles cycles);
 
         //
+        // advance one frame whatever the cpu speed and rebase. For builds without
+        // USE_NEWTIMING, where the cpu does not tick.
+        //
+        void TickFrame();
+
+        //
         // return the current clock time
         //
         Clocks GetClocks() const;
@@ -152,6 +158,7 @@ namespace VCC
         size_t mResolution;                     // tick resolution
 
         void QueueInternal(InternalClocks dt, Func func, size_t id);
+        void Advance(InternalClocks clocks);
 
 #ifdef USE_DEBUG_TESTS
         friend bool TestEvents();

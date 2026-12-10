@@ -41,6 +41,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "tcc1014mmu.h"
 #include "EventHeap.h"
 #include "CommandQueue.h"
+#include "Event.h"
 
 
 #if USE_DEBUG_AUDIOTAPE
@@ -440,6 +441,12 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	// them between instructions; a frame boundary is the equivalent here.
 	while (VCC::gEmuCommand.ExecuteNext())
 		;
+
+#if !USE_NEWTIMING
+	// Nothing ticks gEvents per cycle here; the debug server still queues its
+	// program load and paste a number of frames ahead.
+	VCC::gEvents.TickFrame();
+#endif
 
 	// once per frame
 	LastMotorState = GetMotorState();

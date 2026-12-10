@@ -164,7 +164,20 @@ namespace VCC
     //
     void Event::Tick(Cycles cycles)
     {
-        auto clocks = cycles * mClocksPerCycleWithOC;
+        Advance(cycles * mClocksPerCycleWithOC);
+    }
+
+    //
+    // Advance by one frame, see Queue(Frames)
+    //
+    void Event::TickFrame()
+    {
+        Advance(57u * 263u * 16u * mResolution);
+        Rebase();
+    }
+
+    void Event::Advance(InternalClocks clocks)
+    {
 
         // while events less than time + cycles
         while (!mEvents.empty() && mEvents[0].time < mClocks + clocks)
