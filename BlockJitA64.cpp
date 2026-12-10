@@ -451,6 +451,7 @@ static void EmitMemRead8FP(emit_t& e)
 {
     if (!g_fastmem)
     {
+        emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
         emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_read8);
         emit_blr(&e, A64_W16);
         return;
@@ -474,6 +475,7 @@ static void EmitMemWrite8FP(emit_t& e)
 {
     if (!g_fastmem)
     {
+        emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
         emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_write8);
         emit_blr(&e, A64_W16);
         return;
@@ -506,6 +508,7 @@ static void EmitMemRead16FP(emit_t& e)
 {
     if (!g_fastmem)
     {
+        emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
         emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_read16);
         emit_blr(&e, A64_W16);
         EmitAndImm(e, A64_W0, A64_W0, 0xFFFF);
@@ -544,6 +547,7 @@ static void EmitMemWrite16FP(emit_t& e)
 {
     if (!g_fastmem)
     {
+        emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
         emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_write16);
         emit_blr(&e, A64_W16);
         return;
