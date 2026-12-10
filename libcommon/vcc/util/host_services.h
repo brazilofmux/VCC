@@ -151,6 +151,8 @@ inline int MessageBoxA(HWND, const char* text, const char* caption, UINT)
 #define GENERIC_READ                0x80000000u
 #define GENERIC_WRITE               0x40000000u
 #define FILE_SHARE_READ             1u
+#define FILE_SHARE_WRITE            2u
+#define FILE_SHARE_DELETE           4u
 #define CREATE_NEW                  1u
 #define CREATE_ALWAYS               2u
 #define OPEN_EXISTING               3u

@@ -44,6 +44,7 @@ struct GimeGpu
 	GimeGpu(SyncFunction hSync, SyncFunction vSync);
 #endif
 	GimeGpu();
+	void Close();
 
 	unsigned int VidMask = 0x1FFFF;
 	unsigned char VresIndex = 0;
@@ -123,6 +124,7 @@ struct GimeGpu
 	}
 
 
+	int GetLinesPerScreen() const { return LinesperScreen; }
 	int GetBytesPerRow() const;
 	int GetGraphicsMode() const;
 	unsigned char GetHorizontalBorderSize() const;
@@ -197,7 +199,7 @@ struct GimeGpu
 #endif
 
 private:
-	void RenderNTSCPixel2x2(Surface32 surface32, size_t surfaceDest, int XpitchDest, char colorIndex, char scanLines);
+	void RenderNTSCPixel2x2(Surface32 surface32, size_t surfaceDest, int XpitchDest, unsigned int colorIndex, char scanLines);
 	void RenderPMODE4NTSC(Surface32 surface32, size_t surfaceDest, int XpitchDest, const unsigned char* cocoSrc, char scanLines);
 
 	static void MakeRGBPalette();
@@ -248,10 +250,12 @@ private:
 	static auto constexpr CLK_TIMER_DECR_DELAY = 912 - 16;
 	static auto constexpr CLK_VSYNC_RISE = CLK_LINE * VSYNC_RISE;
 
+	using UpdateVector = Vector<Pair<VCC::Event::Clocks, UpdateFunction>>;
+
 	struct CpuLineUpdates
 	{
 		size_t Index;
-		Vector<Pair<VCC::Event::Clocks, UpdateFunction>> Data;
+		UpdateVector Data;
 		VCC::Event::Clocks LineStartClock;
 	};
 

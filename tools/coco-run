@@ -16,7 +16,7 @@
 # mounts via the VCC_DISK1 env override, with the LOADM/LOAD command on
 # the clipboard ready for Cmd+V. In --headless mode a minimal config
 # boots plain DECB with the disk in drive 0 and the loader is typed by
-# the scripted keyboard.
+# the scripted keyboard. COCO_CPU=0 selects the 6809 (default: 6309).
 set -euo pipefail
 
 MODE=build
@@ -181,7 +181,7 @@ case "$MODE" in
     headless)
         cat > "$WORK/run.ini" <<EOF
 [CPU]
-CpuType=1
+CpuType=${COCO_CPU:-1}
 [Memory]
 RamSize=2
 [Misc]

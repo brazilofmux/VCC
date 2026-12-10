@@ -40,6 +40,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "config.h"
 #include "tcc1014mmu.h"
 #include "EventHeap.h"
+#include "CommandQueue.h"
 
 
 #if USE_DEBUG_AUDIOTAPE
@@ -435,6 +436,11 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		}
 	}
 
+	// Commands the UI thread queued for this thread (QEMU). Upstream drains
+	// them between instructions; a frame boundary is the equivalent here.
+	while (VCC::gEmuCommand.ExecuteNext())
+		;
+
 	// once per frame
 	LastMotorState = GetMotorState();
 	AudioFreeBlockCount = GetFreeBlockCount();
@@ -596,7 +602,7 @@ DisplayDetails GetDisplayDetails(const int clientWidth, const int clientHeight)
 {
 	const float pixelsPerLine = gGimeGpu.GetDisplayedPixelsPerLine();
 	const float horizontalBorderSize = gGimeGpu.GetHorizontalBorderSize();
-	const float activeLines = 192.0f;	//	FIXME: Needs a symbolic
+	const float activeLines = (float)gGimeGpu.GetLinesPerScreen();
 
 	DisplayDetails details;
 

@@ -25,6 +25,8 @@ This file is part of VCC (Virtual Color Computer).
 #include "OpDecoder.h"
 #include "Disassembler.h"
 #include "BlockCache.h"
+#include "IDebug.h"
+#include "CommandQueue.h"
 
 //Global variables for CPU Emulation-----------------------
 
@@ -60,6 +62,8 @@ static cpuregister pc,x,y,u,s,dp,d;
 static std::array<bool, 8> cc;
 static int CycleCounter=0;
 static unsigned int SyncWaiting=0;
+// CWAI has stacked the state and is waiting for an unmasked interrupt.
+static unsigned int CwaiWaiting=0;
 static unsigned int temp32;
 static unsigned short temp16;
 static unsigned char temp8;
@@ -255,6 +259,7 @@ void MC6809Reset()
 	cc[I]=true;
 	cc[F]=true;
 	SyncWaiting=0;
+	CwaiWaiting=0;
 	ClearInterrupts();
 	pc.Reg=MemRead16(VRESET);	//PC gets its reset vector
 	SetMapType(0);
@@ -448,8 +453,12 @@ static void MC6809WriteTfrExgRegister(uint8_t reg, uint16_t value)
 		break;
 
 	case  4:	// S
+	{
+		const unsigned short oS_REG = S_REG;
 		S_REG = value;
+		IDEBUG(SetStack(S_REG, oS_REG));
 		break;
+	}
 
 	case  5:	// PC
 		PC_REG = value;
@@ -486,6 +495,7 @@ static inline bool DebuggerActive()
 		|| EmuState.Debugger.IsStepping()
 		|| HaltedInsPending
 		|| !CPUBreakpoints.empty()
+		|| VCC::IDebug::gDebugSession
 		|| EmuState.Debugger.IsTracingEnabled();
 }
 
@@ -537,6 +547,10 @@ int MC6809Exec(int CycleFor)
 		else if (IRQ() && !cc[I])
 			cpu_irq();
 
+		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
+		// (delivery clears CwaiWaiting): keep waiting through a masked one.
+		if (CwaiWaiting)
+			SyncWaiting = 1;
 		if (SyncWaiting==1)
 			return 0;
 
@@ -624,6 +638,7 @@ debugger_path:
 			EmuState.Debugger.Halt();
 			return(CycleFor - CycleCounter);
 		}
+		IDEBUG(CheckBreakpoints(PC_REG));
 		// Halted instruction pending.
 		if (HaltedInsPending) {
 			VCC::ApplyHaltpoints(false);
@@ -642,7 +657,10 @@ debugger_path:
 		else if (IRQ() && !cc[I])
 			cpu_irq();
 
-		// Wait for Sync
+		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
+		// (delivery clears CwaiWaiting): keep waiting through a masked one.
+		if (CwaiWaiting)
+			SyncWaiting = 1;
 		if (SyncWaiting==1)
 			return 0;
 
@@ -684,12 +702,35 @@ debugger_path:
 		}
 		PrevCycleCount = CycleCounter;
 
+		// Debug-server commands (single step among them) run between
+		// instructions, as in upstream's frame loop.
+		if (VCC::IDebug::gDebugSession && VCC::gEmuCommand.Size())
+			VCC::gEmuCommand.ExecuteNext();
+
 	} // End debugger instruction loop
 
 	return(CycleFor-CycleCounter);
 
 } // End MC6809Exec
 
+
+// Stack the whole machine state with E set, as IRQ, NMI and CWAI do.
+static void PushEntireState()
+{
+	cc[E] = true;
+	MemWrite8(pc.B.lsb, --s.Reg);
+	MemWrite8(pc.B.msb, --s.Reg);
+	MemWrite8(u.B.lsb, --s.Reg);
+	MemWrite8(u.B.msb, --s.Reg);
+	MemWrite8(y.B.lsb, --s.Reg);
+	MemWrite8(y.B.msb, --s.Reg);
+	MemWrite8(x.B.lsb, --s.Reg);
+	MemWrite8(x.B.msb, --s.Reg);
+	MemWrite8(dp.B.msb, --s.Reg);
+	MemWrite8(B_REG, --s.Reg);
+	MemWrite8(A_REG, --s.Reg);
+	MemWrite8(get_cc_flags(), --s.Reg);
+}
 
 // Execute an instruction
 void Do_Opcode(int CycleFor)
@@ -859,14 +900,19 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case LBSR_R: //17
+	{
+		const unsigned short sPC_REG = PC_REG - 1;
 		*spostword=MemFetch16(pc.Reg);
 		pc.Reg+=2;
+		const unsigned short nPC_REG = PC_REG;
 		s.Reg--;
 		MemWrite8(pc.B.lsb,s.Reg--);
 		MemWrite8(pc.B.msb,s.Reg);
 		pc.Reg+=*spostword;
 		CycleCounter+=9;
+		IDEBUG(Call(PC_REG, sPC_REG, nPC_REG));
 		break;
+	}
 
 	case DAA_I: //19
 		msn=(A_REG & 0xF0) ;
@@ -1183,9 +1229,11 @@ void Do_Opcode(int CycleFor)
 		}
 		if (postbyte & 0x80)
 		{
+			const unsigned short oPC_REG = PC_REG;
 			pc.B.msb=MemRead8( s.Reg++);
 			pc.B.lsb=MemRead8( s.Reg++);
 			CycleCounter+=2;
+			IDEBUG(Return(PC_REG, oPC_REG));
 		}
 		CycleCounter+=5;
 		break;
@@ -1289,10 +1337,14 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case RTS_I: //39
+	{
+		const unsigned short oPC_REG = PC_REG;
 		pc.B.msb=MemRead8(s.Reg++);
 		pc.B.lsb=MemRead8(s.Reg++);
 		CycleCounter+=5;
+		IDEBUG(Return(PC_REG, oPC_REG));
 		break;
+	}
 
 	case ABX_I: //3A
 		x.Reg=x.Reg+B_REG;
@@ -1300,6 +1352,8 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case RTI_I: //3B
+	{
+		const unsigned short oPC_REG = PC_REG;
 		set_cc_flags(MemRead8(s.Reg++));
 		CycleCounter+=6;
 		if (cc[E])
@@ -1317,11 +1371,17 @@ void Do_Opcode(int CycleFor)
 		}
 		pc.B.msb=MemRead8(s.Reg++);
 		pc.B.lsb=MemRead8(s.Reg++);
+		IDEBUG(Return(PC_REG, oPC_REG));
 		break;
+	}
 
 	case CWAI_I: //3C
 		postbyte=MemFetch8(pc.Reg++);
 		set_cc_flags(get_cc_flags() & postbyte);
+		// The state is stacked now, before the wait, so the interrupt
+		// that ends it (FIRQ included) only has to vector.
+		PushEntireState();
+		CwaiWaiting=1;
 		CycleCounter=CycleFor;
 		SyncWaiting=1;
 		break;
@@ -1932,13 +1992,18 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case BSR_R: //8D
+	{
+		const unsigned short sPC_REG = PC_REG - 1;
 		*spostbyte=MemFetch8(pc.Reg++);
+		const unsigned short nPC_REG = PC_REG;
 		s.Reg--;
 		MemWrite8(pc.B.lsb,s.Reg--);
 		MemWrite8(pc.B.msb,s.Reg);
 		pc.Reg+=*spostbyte;
 		CycleCounter+=7;
+		IDEBUG(Call(PC_REG, sPC_REG, nPC_REG));
 		break;
+	}
 
 	case LDX_M: //8E
 		x.Reg= MemFetch16(pc.Reg);
@@ -2075,13 +2140,18 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case BSR_D: //9D
+	{
+		const unsigned short sPC_REG = PC_REG - 1;
 		temp16=(dp.Reg |MemFetch8(pc.Reg++));
+		const unsigned short nPC_REG = PC_REG;
 		s.Reg--;
 		MemWrite8(pc.B.lsb,s.Reg--);
 		MemWrite8(pc.B.msb,s.Reg);
 		pc.Reg=temp16;
 		CycleCounter+=7;
+		IDEBUG(Call(PC_REG, sPC_REG, nPC_REG));
 		break;
+	}
 
 	case LDX_D: //9E
 		x.Reg=MemRead16(dp.Reg |MemFetch8(pc.Reg++));
@@ -2225,14 +2295,19 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case BSR_X: //AD
+	{
+		const unsigned short sPC_REG = PC_REG - 1;
 		temp16=CalculateEA(MemFetch8(pc.Reg++));
+		const unsigned short nPC_REG = PC_REG;
 
 		s.Reg--;
 		MemWrite8(pc.B.lsb,s.Reg--);
 		MemWrite8(pc.B.msb,s.Reg);
 		pc.Reg=temp16;
 		CycleCounter+=7;
+		IDEBUG(Call(PC_REG, sPC_REG, nPC_REG));
 		break;
+	}
 
 	case LDX_X: //AE
 		x.Reg=MemRead16(CalculateEA(MemFetch8(pc.Reg++)));
@@ -2390,14 +2465,19 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case BSR_E: //BD
+	{
+		const unsigned short sPC_REG = PC_REG - 1;
 		postword=MemFetch16(pc.Reg);
 		pc.Reg+=2;
+		const unsigned short nPC_REG = PC_REG;
 		s.Reg--;
 		MemWrite8(pc.B.lsb,s.Reg--);
 		MemWrite8(pc.B.msb,s.Reg);
 		pc.Reg=postword;
 		CycleCounter+=8;
+		IDEBUG(Call(PC_REG, sPC_REG, nPC_REG));
 		break;
+	}
 
 	case LDX_E: //BE
 		x.Reg=MemRead16(MemFetch16(pc.Reg));
@@ -3334,13 +3414,17 @@ void P2_Opcode()
 		break;
 
 	case LDS_I:  //10CE
+	{
+		const unsigned short oS_REG = S_REG;
 		s.Reg=MemFetch16(pc.Reg);
 		cc[Z]= ZTEST(s.Reg);
 		cc[N]= NTEST16(s.Reg);
 		cc[V] = false;
 		pc.Reg+=2;
 		CycleCounter+=4;
+		IDEBUG(SetStack(S_REG, oS_REG));
 		break;
+	}
 
 	case LDS_D: //10DE
 		s.Reg=MemRead16(dp.Reg |MemFetch8(pc.Reg++));
@@ -3523,13 +3607,19 @@ void cpu_firq()
 	if (EmuState.Debugger.IsTracing())
 		EmuState.Debugger.TraceCaptureInterruptServicing(INT_FIRQ, CycleCounter, MC6809GetState());
 
-	cc[E] = false; // Turn E flag off
-	MemWrite8(pc.B.lsb, --s.Reg);
-	MemWrite8(pc.B.msb, --s.Reg);
-	MemWrite8(get_cc_flags(), --s.Reg);
+	const unsigned short sPC_REG = PC_REG;
+	if (!CwaiWaiting)
+	{
+		cc[E] = false; // Turn E flag off
+		MemWrite8(pc.B.lsb, --s.Reg);
+		MemWrite8(pc.B.msb, --s.Reg);
+		MemWrite8(get_cc_flags(), --s.Reg);
+	}
+	CwaiWaiting = 0;
 	cc[I] = true;
 	cc[F] = true;
 	pc.Reg = MemRead16(VFIRQ);
+	IDEBUG(Call(PC_REG, sPC_REG, sPC_REG));
 
 	CycleCounter += 15;			// 10 Cycles to respond, 5 cycles to stack and load PC.
 
@@ -3542,21 +3632,13 @@ void cpu_irq()
 	if (EmuState.Debugger.IsTracing())
 		EmuState.Debugger.TraceCaptureInterruptServicing(INT_IRQ, CycleCounter, MC6809GetState());
 
-	cc[E] = true;
-	MemWrite8(pc.B.lsb, --s.Reg);
-	MemWrite8(pc.B.msb, --s.Reg);
-	MemWrite8(u.B.lsb, --s.Reg);
-	MemWrite8(u.B.msb, --s.Reg);
-	MemWrite8(y.B.lsb, --s.Reg);
-	MemWrite8(y.B.msb, --s.Reg);
-	MemWrite8(x.B.lsb, --s.Reg);
-	MemWrite8(x.B.msb, --s.Reg);
-	MemWrite8(dp.B.msb, --s.Reg);
-	MemWrite8(B_REG, --s.Reg);
-	MemWrite8(A_REG, --s.Reg);
-	MemWrite8(get_cc_flags(), --s.Reg);
+	const unsigned short sPC_REG = PC_REG;
+	if (!CwaiWaiting)
+		PushEntireState();
+	CwaiWaiting = 0;
 
 	pc.Reg = MemRead16(VIRQ);
+	IDEBUG(Call(PC_REG, sPC_REG, sPC_REG));
 	cc[I] = true;
 
 	CycleCounter += 24;			// 10 Cycles to respond, 14 cycles to stack and load PC.
@@ -3570,22 +3652,14 @@ void cpu_nmi()
 	if (EmuState.Debugger.IsTracing())
 		EmuState.Debugger.TraceCaptureInterruptServicing(INT_NMI, CycleCounter, MC6809GetState());
 
-	cc[E] = true;
-	MemWrite8(pc.B.lsb, --s.Reg);
-	MemWrite8(pc.B.msb, --s.Reg);
-	MemWrite8(u.B.lsb, --s.Reg);
-	MemWrite8(u.B.msb, --s.Reg);
-	MemWrite8(y.B.lsb, --s.Reg);
-	MemWrite8(y.B.msb, --s.Reg);
-	MemWrite8(x.B.lsb, --s.Reg);
-	MemWrite8(x.B.msb, --s.Reg);
-	MemWrite8(dp.B.msb, --s.Reg);
-	MemWrite8(B_REG, --s.Reg);
-	MemWrite8(A_REG, --s.Reg);
-	MemWrite8(get_cc_flags(), --s.Reg);
+	const unsigned short sPC_REG = PC_REG;
+	if (!CwaiWaiting)
+		PushEntireState();
+	CwaiWaiting = 0;
 	cc[I] = true;
 	cc[F] = true;
 	pc.Reg = MemRead16(VNMI);
+	IDEBUG(Call(PC_REG, sPC_REG, sPC_REG));
 
 	CycleCounter += 24;			// 10 Cycles to respond, 14 cycles to stack and load PC.
 
@@ -3641,6 +3715,7 @@ void MC6809ForcePC(unsigned short NewPC)
 	ClearInterrupts();
 	pc.Reg=NewPC;
 	SyncWaiting=0;
+	CwaiWaiting=0;
 	return;
 }
 

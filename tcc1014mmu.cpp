@@ -292,6 +292,11 @@ void Set_MmuEnabled (unsigned char usingmmu)
 	if (gBlockInvalidateAll) gBlockInvalidateAll();
 	return;
 }
+
+unsigned char GetMmuTask()
+{
+	return MmuTask;
+}
  
 unsigned char * Getint_rom_pointer()
 {
@@ -475,6 +480,8 @@ void MemWrite8(unsigned char data,unsigned short address)
 			if (gBlockInvalidate)
 				gBlockInvalidate(address);
 		}
+		else
+			PackMem8Write(address, data);	// ROM space: carts may decode the write
 		return;
 	}
 	if (address>0xFEFF)
@@ -496,6 +503,10 @@ void MemWrite8(unsigned char data,unsigned short address)
 			MemPages[page][address & 0x1FFF] = data;
 			if (gBlockInvalidate)
 				gBlockInvalidate(address);
+		}
+		else
+		{
+			PackMem8Write(address, data);
 		}
 	}
 
@@ -544,6 +555,8 @@ void __fastcall fMemWrite8(unsigned char data,unsigned short address)
 			if (gBlockInvalidate)
 				gBlockInvalidate(address);
 		}
+		else
+			PackMem8Write(address, data);	// ROM space: carts may decode the write
 		return;
 	}
 	if (address>0xFEFF)
@@ -565,6 +578,10 @@ void __fastcall fMemWrite8(unsigned char data,unsigned short address)
 			MemPages[page][address & 0x1FFF] = data;
 			if (gBlockInvalidate)
 				gBlockInvalidate(address);
+		}
+		else
+		{
+			PackMem8Write(address, data);
 		}
 	}
 	return;

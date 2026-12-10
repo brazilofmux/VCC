@@ -205,12 +205,13 @@ void PakTimer()
 	RefreshPakTickDemand();
 }
 
-// Send reset to all loaded carts. This gets called when VCC is reset.
-void ResetBus()
+// Send reset to all loaded carts. This gets called when VCC is reset;
+// power_on is true for a hard reset (power cycle).
+void ResetBus(bool power_on)
 {
-	DLOG_C("\npakinterface ResetBus()\n");
+	DLOG_C("\npakinterface ResetBus(%d)\n", power_on);
 	VCC::Util::section_locker lock(gPakMutex);
-	gPakRouter.reset();
+	gPakRouter.reset(power_on);
 	RefreshPakTickDemand();
 }
 
@@ -252,6 +253,12 @@ unsigned char PackMem8Read (unsigned short Address)
 {
 	VCC::Util::section_locker lock(gPakMutex);
 	return gPakRouter.read_memory_byte(Address&32767);
+}
+
+void PackMem8Write (unsigned short address, unsigned char data)
+{
+	VCC::Util::section_locker lock(gPakMutex);
+	gPakRouter.write_memory_byte(address, data);
 }
 
 unsigned short PackAudioSample()
@@ -303,23 +310,36 @@ void BuildCartMenu()
 #ifdef _WIN32
 void LoadCartridgeDialog(int type)
 {
+	using namespace VCC::Util;
+
 	char inifile[MAX_PATH];
 	GetIniFilePath(inifile);
+
+	auto defPath = type == 0 ? GetExecutableDir() : GetUserDir();
 
 	static char cartDir[MAX_PATH] = "";
 	FileDialog dlg;
 	if (type == 0) {
+		Setting().read("DefaultPaths", "DLLPath", "", cartDir, MAX_PATH);
+		if (strlen(cartDir))
+			dlg.setInitialDir(cartDir);
+		else
+			dlg.setInitialDir(defPath);
+		
 		dlg.setTitle(TEXT("Load Program Pack"));
 		dlg.setFilter("Hardware Packs\0*.dll\0"
 				"All Supported Formats (*.dll;*.ccc;*.rom)\0*.dll;*.ccc;*.rom\0\0");
-		Setting().read("DefaultPaths", "DLLPath", "", cartDir, MAX_PATH);
 	} else {
+		Setting().read("DefaultPaths", "RomPath", "", cartDir, MAX_PATH);
+		if (strlen(cartDir))
+			dlg.setInitialDir(cartDir);
+		else
+			dlg.setInitialDir(defPath);
+		dlg.setInitialDir(cartDir);
 		dlg.setTitle(TEXT("Load ROM"));
 		dlg.setFilter("Rom Packs(*.ccc;*.rom)\0*.ccc;*.rom\0"
 				"All Supported Formats (*.dll;*.ccc;*.rom)\0*.dll;*.ccc;*.rom\0\0");
-		Setting().read("DefaultPaths", "RomPath", "", cartDir, MAX_PATH);
 	}
-	dlg.setInitialDir(cartDir);
 	dlg.setFlags(OFN_FILEMUSTEXIST);
 	if (dlg.show()) {
 		auto status = PakLoadCartridge(dlg.path());
@@ -327,11 +347,19 @@ void LoadCartridgeDialog(int type)
 			char filetype[4];
 			dlg.getdir(cartDir);
 			dlg.gettype(filetype);
-			if ((strcmp(filetype,"dll") == 0) | (strcmp(filetype,"DLL") == 0 )) {  // DLL?
-				Setting().write("DefaultPaths", "DLLPath", cartDir);
-			} else {
-				Setting().write("DefaultPaths", "RomPath", cartDir);
+			filetype[3] = 0;
+			FixDirSlashes(cartDir);
+		
+			bool sameDir = defPath == std::string_view(cartDir);
+			bool isDll = (strcmp(filetype, "dll") == 0) || strcmp(filetype, "DLL") == 0;
+			if (!sameDir)
+			{
+				if (isDll)
+					Setting().write("DefaultPaths", "DLLPath", cartDir);
+				else
+					Setting().write("DefaultPaths", "RomPath", cartDir);
 			}
+			else Setting().delete_key("DefaultPaths", isDll ? "DLLPath" : "RomPath");
 		}
 	}
 }
@@ -341,21 +369,13 @@ void LoadCartridgeDialog(int type)
 // Load cartridge to boot slot
 //--------------------------------------------------------
 
-cartridge_loader_status PakLoadCartridge(const char* filename)
+cartridge_loader_status PakLoadCartridge(const char* filename, bool persist)
 {
-	static const std::map<cartridge_loader_status, UINT> string_id_map = {
-		{ cartridge_loader_status::already_loaded, IDS_MODULE_ALREADY_LOADED},
-		{ cartridge_loader_status::cannot_open, IDS_MODULE_CANNOT_OPEN},
-		{ cartridge_loader_status::not_found, IDS_MODULE_NOT_FOUND },
-		{ cartridge_loader_status::not_loaded, IDS_MODULE_NOT_LOADED },
-		{ cartridge_loader_status::not_rom, IDS_MODULE_NOT_ROM },
-		{ cartridge_loader_status::not_expansion, IDS_MODULE_NOT_EXPANSION }
-	};
-
 	const auto result(load_any_cartridge(0, filename));
 	if (result == cartridge_loader_status::success)
 	{
-		Setting().write("Module", "OnBoot", filename);
+		if (persist)
+			Setting().write("Module", "OnBoot", filename);
 		return result;
 	}
 
@@ -466,12 +486,6 @@ static cartridge_loader_status load_any_cartridge(int slot, const char *filename
 	}
 
 	return loadedCartridge.load_result;
-}
-
-void GetCurrentModule(char *DefaultModule)
-{
-	strcpy(DefaultModule,DllPath);
-	return;
 }
 
 void UpdateBusPointer()

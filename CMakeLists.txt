@@ -98,6 +98,9 @@ add_library(vcc-core STATIC
   ${VCC_BLOCKJIT_BACKEND}
   Debugger.cpp
   DebuggerUtils.cpp
+  IDebug.cpp
+  CommandQueue.cpp
+  Event.cpp
 
   # Chipset + cartridge bus
   coco3.cpp

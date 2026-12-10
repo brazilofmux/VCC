@@ -46,6 +46,8 @@ namespace VCC::Core
 		void stop() override;
 
 		void reset() override;
+		void power_on_reset() override;
+		void write_memory_byte(unsigned short address, unsigned char value) override;
 		void process_horizontal_sync() override;
 		// Capability: does the module export a heartbeat at all.
 		bool has_horizontal_sync() const override { return wants_hsync_; }
@@ -90,5 +92,7 @@ namespace VCC::Core
 		const PakSampleAudioModuleFunction sample_audio_;
 		const PakMenuItemClickedModuleFunction menu_item_clicked_;
 		const PakGetMenuItemFunction get_menu_item_;
+		const PakPowerOnResetModuleFunction power_on_reset_;
+		const PakWriteMemoryByteModuleFunction write_memory_byte_;
 	};
 }

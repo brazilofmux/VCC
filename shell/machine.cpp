@@ -170,7 +170,7 @@ void HardResetMachine()
 	MiscReset();
 	UpdateBusPointer();
 	EmuState.TurboSpeedFlag = 1;
-	ResetBus();
+	ResetBus(true);		// hard reset = power cycle for carts
 	SetCPUMultiplyerFlag(0);
 	SetClockSpeed(1);
 }

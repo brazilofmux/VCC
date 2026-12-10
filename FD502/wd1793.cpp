@@ -309,9 +309,9 @@ void unmount_disk_image(unsigned char drive)
 void DiskStatus(char* text_buffer, size_t buffer_size)
 {
 	if (MotorOn==1)
-		sprintf(text_buffer,"FD-502:Drv:%1.1i %s Trk:%2.2i Sec:%2.2i Hd:%1.1i",CurrentDisk,ImageFormat[gVirtualDrive[CurrentDisk].ImageType],gVirtualDrive[CurrentDisk].HeadPosition,SectorReg,Side);
+		sprintf(text_buffer,"FD:%u %s T:%2.2u S:%2.2u H:%u",CurrentDisk,ImageFormat[gVirtualDrive[CurrentDisk].ImageType],gVirtualDrive[CurrentDisk].HeadPosition,SectorReg,Side);
 	else
-		sprintf(text_buffer,"FD-502:Idle");
+		sprintf(text_buffer,"FD:idle");
 }
 
 unsigned char MountDisk(const char *FileName,unsigned char disk)
@@ -338,10 +338,10 @@ unsigned char MountDisk(const char *FileName,unsigned char disk)
 
 	if (gVirtualDrive[disk].RawDrive==0)
 	{
-		gVirtualDrive[disk].FileHandle = CreateFile( FileName,GENERIC_READ | GENERIC_WRITE,0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+		gVirtualDrive[disk].FileHandle = CreateFile( FileName,GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
 		if (gVirtualDrive[disk].FileHandle==INVALID_HANDLE_VALUE)
 		{	//Can't open read/write might be read only
-			gVirtualDrive[disk].FileHandle = CreateFile(FileName,GENERIC_READ,0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+			gVirtualDrive[disk].FileHandle = CreateFile(FileName,GENERIC_READ, FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
 			gVirtualDrive[disk].WriteProtect=0xFF;
 		}
 		if (gVirtualDrive[disk].FileHandle==INVALID_HANDLE_VALUE)

@@ -540,6 +540,44 @@ Verified: lockstep clean; IRQs 874 / 29,914 across all six tiers;
 smoke, gimetimer, becker, journal, drivewire pass; interleaved A/B at
 frameskip 250 is at parity (OS-9 boot +2%, sieve -1%).
 
+## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI
+
+Thirty-six commits: a VS Code debug server (DAP), the CoCo PSG
+cartridge, SDC fixes, PMODE 3/4 rendering, NEWJOY joystick sampling.
+Most of the CPU diff is `IDEBUG` hooks plus `Cycles()` churn. What
+reached the classic path, and how it landed:
+
+- CWAI. Upstream fixed the 6809: the entire state is stacked when CWAI
+  executes, so a FIRQ that ends the wait finds a 12-byte frame with E
+  set. Before, FIRQ stacked 3 bytes and RTI lost A/B/X/Y/U. Our 6309 had
+  the same bug (upstream's still does), so both cores are fixed here.
+  Two further cases upstream does not handle: a masked interrupt no
+  longer ends CWAI, and reset clears the waiting flag. tests/cwai.sh
+  checks both CPUs, native mode, and every tier.
+- Writes to ROM space are offered to cartridges (PackMem8Write). The
+  JIT's write banks are null for ROM pages, so inline stores already
+  take the C path and need no change.
+- Commands from the UI thread (QEMU: artifact and monitor toggles) run
+  from a queue upstream drains in its new frame loop. RenderFrame
+  drains it at each frame boundary.
+- Debug server: a live session forces the debugger path (no blocks, no
+  JIT), which checks breakpoints and runs queued commands between
+  instructions, so single-step is one instruction. The call/return
+  hooks are in both cores.
+- NEWJOY sampling reads the gEvents clock, which never ticks here and
+  would pin the comparator to the previous DAC value. It is enabled
+  only under USE_NEWTIMING; the classic comparator stays.
+- Hard reset is a power cycle for cartridges (`ResetBus(true)`), also
+  in shell/machine.cpp. IDebug, CommandQueue and Event join the core.
+
+Open, and older than this sync: only RAM writes and MMU changes
+invalidate cached blocks. A cartridge that switches its own ROM bank
+while code runs from that window is not noticed.
+
+Verified: lockstep clean; IRQs 874 / 29,914 across all six tiers;
+smoke, gimetimer, cwai, becker, journal, drivewire pass; interleaved
+A/B has the sieve at parity and the NitrOS-9 boot about 3% lower.
+
 ## Merging upstream VCCE/VCC (2026-10)
 
 First merge from upstream since the March 30 fork point: their 46
