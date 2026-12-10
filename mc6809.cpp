@@ -550,7 +550,14 @@ int MC6809Exec(int CycleFor)
 		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting)
+		{
+			if (InterruptDeliverable())
+			{
+				++CycleCounter;		// still in the latch
+				continue;
+			}
 			SyncWaiting = 1;
+		}
 		if (SyncWaiting==1)
 			return 0;
 
@@ -660,7 +667,14 @@ debugger_path:
 		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting)
+		{
+			if (InterruptDeliverable())
+			{
+				++CycleCounter;		// still in the latch
+				continue;
+			}
 			SyncWaiting = 1;
+		}
 		if (SyncWaiting==1)
 			return 0;
 
@@ -877,6 +891,13 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case SYNC_I: //13
+		// SYNC waits for a line to be asserted, not to change: with one
+		// already asserted, masked or not, it goes straight on.
+		if (InterruptLineOR)
+		{
+			CycleCounter+=4;
+			break;
+		}
 		CycleCounter=CycleFor;
 		SyncWaiting=1;
 		break;
@@ -1382,6 +1403,12 @@ void Do_Opcode(int CycleFor)
 		// that ends it (FIRQ included) only has to vector.
 		PushEntireState();
 		CwaiWaiting=1;
+		// Nothing to wait for, the dispatch loop delivers it.
+		if (InterruptDeliverable())
+		{
+			CycleCounter+=20;
+			break;
+		}
 		CycleCounter=CycleFor;
 		SyncWaiting=1;
 		break;

@@ -70,6 +70,17 @@ static inline bool InterruptsQuiet()
 }
 
 //
+// An asserted line that the condition codes let through. Reads the lines
+// themselves, so it can be true a pass or two before the latch shows it.
+//
+static inline bool InterruptDeliverable()
+{
+	return (InterruptLineOR & Bit(INT_NMI)) ||
+	       ((InterruptLineOR & Bit(INT_FIRQ)) && !cc[F]) ||
+	       ((InterruptLineOR & Bit(INT_IRQ)) && !cc[I]);
+}
+
+//
 // Clear the nmi interrupt
 //
 static inline void ClearNMI()
