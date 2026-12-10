@@ -631,8 +631,8 @@ Verified on the Mac: bands exactly 80 pixels wide; identical pictures
 with and without the JIT; twelve ordinary screens identical to the old
 drawing, and NitrOS-9 apart from its clock; suite, lockstep, and IRQ
 counts 874 / 29,914 in all tiers. Frames that are drawn cost 3 to 10%
-more; frameskipped speed is unchanged. The same on Windows at ecdef33, before the
-one-stage latch, with IRQ counts 874 / 29,921. There NitrOS-9 is 6 to 11% slower drawing every
+more; frameskipped speed is unchanged. The same on Windows at 38686be, with IRQ
+counts 874 / 29,921. There NitrOS-9 is 6 to 11% slower drawing every
 frame.
 
 ## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI
