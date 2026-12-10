@@ -574,9 +574,30 @@ Open, and older than this sync: only RAM writes and MMU changes
 invalidate cached blocks. A cartridge that switches its own ROM bank
 while code runs from that window is not noticed.
 
-Verified: lockstep clean; IRQs 874 / 29,914 across all six tiers;
+Windows verification found five more things, all fixed on the branch:
+psg.vcxproj needed the v145 toolset; GimeGpu::Close exists only under
+USE_NEWTIMING; the debug server's delayed program load never fired
+because nothing ticks gEvents here (RenderFrame now calls TickFrame
+once per frame); the bind address was saved under a different key than
+it is read from; and a debug session that ended any way but a clean
+disconnect could hang or crash the emulator. mEntry in DebugMgr.h also
+started at 0 rather than naddress, which broke call stacks when no
+entryPoint was given. The bind address, session and mEntry bugs are
+upstream's.
+
+Open, upstream's: RenderPMODE4NTSC reads one pixel past each line. The
+execution trace's clock column is not meaningful in our build, since
+gEvents advances only by frames.
+
+Verified on the Mac: lockstep clean; IRQs 874 / 29,914 across all six tiers;
 smoke, gimetimer, cwai, becker, journal, drivewire pass; interleaved
 A/B has the sieve at parity and the NitrOS-9 boot about 3% lower.
+
+Verified on Windows at 7849f32: BuildAll clean; smoke, becker, journal
+and cwai pass; IRQs 874 / 29,920 in all six tiers; sieve and NitrOS-9
+boot at parity with main; GUI, joystick, debug server and SDC mounting
+checked by hand. The Windows parity figures reported for syncs two and
+three were invalid (the main worktree had no disk ROM).
 
 ## Merging upstream VCCE/VCC (2026-10)
 
