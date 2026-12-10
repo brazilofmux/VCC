@@ -8172,6 +8172,7 @@ int HD6309Exec(int CycleFor)
 		// One-compare gate: no line asserted, nothing in flight through
 		// the latch. Clock(0) with D=Q=0 is a no-op and every check
 		// below would be false, so skip the lot.
+		bool settling = false;
 		if (!InterruptsQuiet())
 		{
 			bool interrupted = false;
@@ -8203,6 +8204,10 @@ int HD6309Exec(int CycleFor)
 			// masks), so re-derive ChainBreak: once the latch settles to
 			// the lines, native chains may link again.
 			RecomputeChainBreak();
+
+			// Due, but still in the latch: that takes one instruction,
+			// so run one and not a whole block.
+			settling = InterruptDeliverable();
 		}
 
 		// Any line ends SYNC, but only an unmasked interrupt ends CWAI
@@ -8229,7 +8234,7 @@ int HD6309Exec(int CycleFor)
 			const CachedBlock* block = blockCache.Lookup(PC_REG);
 			int remaining = gCycleFor - CycleCounter;
 
-			if (block && block->total_cycles <= remaining + BlockJit::kBudgetSlack)
+			if (block && !settling && block->total_cycles <= remaining + BlockJit::kBudgetSlack)
 			{
 				if (gBudgetStats) ++gDispFit;
 				// CRITICAL: if a recording is in progress, end it HERE before
@@ -8375,6 +8380,8 @@ int HD6309Exec(int CycleFor)
 							if (JS_Ramp_Clock < 0xFFFF)
 								JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 							PrevCycleCount = CycleCounter;
+							if (LatchAfterBlock())
+								RecomputeChainBreak();
 							if (HaltedInsPending)
 								goto debugger_path;
 							continue;
@@ -8387,6 +8394,8 @@ int HD6309Exec(int CycleFor)
 				if (JS_Ramp_Clock < 0xFFFF)
 					JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 				PrevCycleCount = CycleCounter;
+				if (LatchAfterBlock())
+					RecomputeChainBreak();
 
 				if (HaltedInsPending)
 					goto debugger_path;
@@ -8412,11 +8421,13 @@ int HD6309Exec(int CycleFor)
 				if (blockCache.IsRecording())
 					blockCache.EndRecord(PC_REG, CycleCounter);
 
-				ReplayBlock(block, gCycleFor);
+				ReplayBlock(block, settling ? CycleCounter + 1 : gCycleFor);
 
 				if (JS_Ramp_Clock < 0xFFFF)
 					JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 				PrevCycleCount = CycleCounter;
+				if (!settling && LatchAfterBlock())
+					RecomputeChainBreak();
 				if (HaltedInsPending)
 					goto debugger_path;
 				continue;
