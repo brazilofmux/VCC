@@ -540,6 +540,101 @@ Verified: lockstep clean; IRQs 874 / 29,914 across all six tiers;
 smoke, gimetimer, becker, journal, drivewire pass; interleaved A/B at
 frameskip 250 is at parity (OS-9 boot +2%, sieve -1%).
 
+## GIME line log (experiment, 2026-12-10)
+
+One GIME for two CPUs. Upstream's new timing logs each palette, border
+and mode write with the time it was made and replays the log while
+drawing the line, so a change lands at the right pixel. That half does
+not depend on how the CPU is stepped, only on good timestamps, and the
+JIT already syncs its cycle count before every port access. So it now has
+its own switch, USE_GIME_LINELOG (BuildConfig.h, on), and USE_NEWTIMING
+keeps only the ticking event queue.
+
+- CoCoRasterClock (coco3.cpp) supplies the timestamp: completed slices,
+  plus live cycles, plus a fixed 4 cycles to the write at the end of an
+  extended STA. Other store forms are off by a cycle or so.
+- Only drawn lines are logged (BeginLineLog, NextLineLog, EndLineLog).
+  Blank and frameskipped lines apply writes as they are made.
+- Upstream latches the horizontal offset only after an active line, so a
+  write in vertical blank misses line 0. Here it latches every line.
+- Borders are painted only when due, as before. Upstream paints them
+  every frame, which cost a third of the drawing speed here.
+
+tests/raster.sh writes the border color back to back on every line. It
+found two older bugs of ours:
+
+- A poll of the PIA hsync flag from a block running past the end of its
+  line read the old value, so a polling loop drifted 2 cycles a line and
+  never locked. Single lines now run as a burst of one, whose on-demand
+  edges already handle this.
+- With VCC_NO_FASTMEM the arm64 JIT did not sync the cycle count before
+  memory helpers, so every port access in that tier saw a stale time.
+
+The GIME horizontal interrupt now fires at the right edge of the
+picture, 759 or 825 clocks after the hsync fall, where upstream puts it.
+It used to fire at the fall, so colors changed by its handler landed
+late. It is a heap event that runs only while $FF92 or $FF93 enables it,
+so it no longer ends scanline bursts: the test program below runs about 17%
+faster than before. The PIA hsync interrupt still fires at the fall and
+still forces single lines.
+
+tests/hsint.sh counts the interrupts and checks where a band drawn from
+one lands, against arithmetic, in 32 and 40 columns. It found three
+drawing bugs:
+
+- Writes by a block that ran from the last undrawn line into the first
+  drawn one were applied at once. Logging now starts one line early.
+- The last visible row was painted without a line of its own. It is now
+  the first of the offscreen lines, and the line count is unchanged.
+- In text with attributes a change landed at half its distance across
+  the screen, because HorzBeam counts attribute bytes. Upstream's code
+  has this bug too.
+
+Not done: writes to video memory are not logged (nor are they upstream).
+No position here has been compared with a real CoCo 3.
+
+Compared with upstream e5ca3c4 running on Windows: raster.asm draws the
+same 80 pixel bands, locked to the line, and hsint.asm's bands land on the
+same pixels as here: 224 in 32 columns, 288 in 40, and 64 to 112 drawn by
+a FIRQ handler. The half distance text
+bug shows on upstream's build and our fix corrects it there.
+
+Getting those pixels to agree took five changes to interrupt timing:
+
+- Entering an interrupt costs 10 cycles for FIRQ and 19 for IRQ and NMI,
+  2 more in native mode, 7 after CWAI, as upstream has it. Our 6309
+  charged nothing and our 6809 15 and 24.
+- Waking from SYNC or CWAI costs 2 cycles.
+- The CPU sees an interrupt at the first cycle boundary after it.
+- The interrupt latch has one stage, as upstream's now has. Ours had two,
+  to stand in for the instruction a slice edge cut short. Slices now end
+  on the right boundary, so that counted it twice.
+- No block runs past a GIME horizontal or timer interrupt. Blocks may
+  overrun a slice by 48 cycles (kBudgetSlack), which made these up to 48
+  cycles late. The allowance is now per slice (CoCoSliceSlack): the room
+  left before the next such interrupt. Both JIT backends read it.
+
+Interrupts that end a frame or line slice still use the full allowance,
+so vertical and PIA interrupts can be up to 48 cycles late.
+
+A handler short enough to run as one block used to be entered twice for
+each interrupt, because the second latch stage was clocked between blocks
+and still held the request at its RTI. One stage rules that out.
+tests/guest/oneint.asm covers it.
+
+SYNC and CWAI used to sleep when an interrupt was already pending, and
+woke only for a new one. If the pending line was the GIME's own, no new
+one came and the CPU stopped for good. Both cores now go by the level of
+the line. tests/guest/synctst.asm, run by tests/cwai.sh, covers it.
+
+Verified on the Mac: bands exactly 80 pixels wide; identical pictures
+with and without the JIT; twelve ordinary screens identical to the old
+drawing, and NitrOS-9 apart from its clock; suite, lockstep, and IRQ
+counts 874 / 29,914 in all tiers. Frames that are drawn cost 3 to 10%
+more; frameskipped speed is unchanged. The same on Windows at 38686be, with IRQ
+counts 874 / 29,921. There NitrOS-9 is 6 to 11% slower drawing every
+frame.
+
 ## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI
 
 Thirty-six commits: a VS Code debug server (DAP), the CoCo PSG

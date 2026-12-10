@@ -165,26 +165,6 @@ namespace VCC
         T* data;
     };
 
-    // delayed flip flop. Upstream dropped it with its cycle-stepped timing;
-    // this fork's CPU latches interrupt lines through it (CpuCommon.h) so
-    // recognition lags assertion by one instruction, as at slice edges.
-    struct DFF 
-    {
-        uint8_t D{}; // most recent Clock input
-        uint8_t Q{}; // previous Clock input
-
-        void Reset()
-        {
-            D = Q = 0;
-        }
-
-        void Clock(uint8_t d)
-        {
-            Q = D;
-            D = d;
-        }
-    };
-
     //
     // abstract interface for system state
     //

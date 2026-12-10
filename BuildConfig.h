@@ -36,6 +36,20 @@
 #endif
 
 //
+// Draw each raster line from a log of timestamped GIME register writes, so
+// a palette, border or mode change lands at the pixel it was made at. This
+// is the drawing half of upstream's new timing; here the timestamps come
+// from the slice clock (coco3.cpp) rather than a ticking event queue.
+// False draws every line from the registers as they stand at its end.
+//
+#ifndef USE_GIME_LINELOG
+#define USE_GIME_LINELOG true
+#endif
+#if USE_NEWTIMING && !USE_GIME_LINELOG
+#error USE_NEWTIMING draws from the line log
+#endif
+
+//
 // Enable the use of OpenGL display driver
 //
 #ifndef USE_OPENGL

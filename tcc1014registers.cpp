@@ -62,13 +62,23 @@ static auto LastGimeIrq = 0u;
 bool GimeIrqToCpuEnabled() { return GimeRegisters[0x90] & 0x20; }
 bool GimeFirqToCpuEnabled() { return GimeRegisters[0x90] & 0x10; }
 
-// Can an HSYNC edge change GIME interrupt state? HSYNC asserts the GIME
-// horizontal interrupt unconditionally, and the enable bits in $FF92/$FF93
-// decide whether it latches - readable by polling $FF92/$FF93 even with
-// CPU routing ($FF90) off. Scanline bursts must not run while it can.
+// Can the GIME horizontal interrupt latch? The enable bits in $FF92/$FF93
+// decide that, and it is readable by polling them even with CPU routing
+// ($FF90) off. While it can, coco3.cpp keeps a heap event for it.
 bool GimeHsyncIrqArmed()
 {
 	return ((GimeRegisters[0x92] | GimeRegisters[0x93]) & GIME_INTR_HSYNC) != 0;
+}
+
+// Clocks (912 to a line) from the hsync fall to the GIME horizontal
+// interrupt, at the right edge of the active area: 512 wide, or 640 with
+// HRES bit 0 set outside CoCo 2 mode. The same values as mClockHSync in
+// GimeGpu::SetupDisplay, but taken from the registers: the display state
+// lags them while a line is logged, and timing must not depend on drawing.
+int GimeHsyncIrqClock()
+{
+	const bool wide = !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
+	return wide ? 825 : 759;
 }
 
 //
@@ -175,6 +185,8 @@ uint32_t CpuToRealAddress(uint16_t address)
 
 // Scanline-burst observer (coco3.cpp).
 extern void CoCoLineObserveAndCut();
+// GIME horizontal interrupt enables may have changed (coco3.cpp).
+extern void CoCoGimeHsyncArm();
 
 void GimeWrite(unsigned char port,unsigned char data)
 {
@@ -237,12 +249,14 @@ void GimeWrite(unsigned char port,unsigned char data)
 		log("IRQ: %02X", data);
 		if (!data) GimeClearIrq(); // 3.3,3.8
 		ifZeroTimerInterrupt();
+		CoCoGimeHsyncArm();
 		break;
 
 	case 0x93:
 		log("FIRQ: %02X", data);
 		if (!data) GimeClearFirq(); // as above
 		ifZeroTimerInterrupt();
+		CoCoGimeHsyncArm();
 		break;
 
 	case 0x94:

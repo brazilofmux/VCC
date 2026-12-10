@@ -114,6 +114,7 @@ void (*AudioEvent)()=AudioOut;
 static EventHeap eventHeap;
 static int evtTimerInterrupt = -1;
 static int evtAudioSample = -1;
+static int evtGimeHsync = -1;
 
 // GIME timer state beyond the event itself (see SetMasterTickCounter).
 static bool gTimerOverdue = true;
@@ -168,18 +169,18 @@ bool PakTickDemandActive();
 
 // ---------------------------------------------------------------------------
 // Scanline bursts: when nothing software-visible needs per-line service
-// (no GIME horizontal interrupt, no PIA hsync IRQ armed, no cartridge
-// hsync-tick demand, and the frame's draw calls are being skipped), the
-// CPU runs a whole run of lines as ONE CPUCycle call. That gives the
+// (no PIA hsync IRQ armed, no cartridge hsync-tick demand, and the
+// frame's draw calls are being skipped), the CPU runs a whole run of
+// lines as ONE CPUCycle call. That gives the
 // block-cache dispatcher a budget of thousands of cycles instead of ~57,
 // so large trace blocks run as native thunks instead of falling into
 // interpreter replay at every slice seam - measured at 28% of dispatch
 // entries on compiled-C workloads before this change.
 //
 // Correctness is preserved by observation, not by hope:
-//  - Everything already event-driven (GIME timer, audio sampling) fires
-//    at exact nanosecond deadlines inside CPUCycle regardless of slice
-//    length.
+//  - Everything already event-driven (GIME timer, GIME horizontal
+//    interrupt, audio sampling) fires at exact nanosecond deadlines
+//    inside CPUCycle regardless of slice length.
 //  - The PIA hsync flag and cartridge ticks are materialized ON DEMAND:
 //    any guest access to PIA0, the GIME control registers, or a
 //    cartridge port calls CoCoLineObserve(), which fires the HSYNC edge
@@ -232,6 +233,34 @@ static void OnBurstLine()
 		eventHeap.SetEnabled(evtBurstLine, false);
 }
 
+// True between slices if guest time is partway through a CPU cycle: slices
+// run whole cycles and leave the fraction in CycleDrift.
+bool CoCoPartialCycle()
+{
+	return !gInCpuSlice && CycleDrift > 0.001;
+}
+
+// Cycles a block may run past the end of the slice about to start, at most
+// `most`: up to the next GIME horizontal or timer interrupt, which must not
+// arrive late. Other events only need the time to come out right on average.
+static int gSliceSlack = 0;
+int CoCoSliceSlack(int most)
+{
+	return gSliceSlack < most ? gSliceSlack : most;
+}
+static void SetSliceSlack(double sliceNanos)
+{
+	double room = 1e9;
+	for (int id : { evtGimeHsync, evtTimerInterrupt })
+	{
+		const ScheduledEvent& e = eventHeap.GetEvent(id);
+		if (e.enabled && e.deadline - sliceNanos < room)
+			room = e.deadline - sliceNanos;
+	}
+	const double cycles = room * CyclesPerNano;
+	gSliceSlack = cycles > 1000 ? 1000 : cycles > 0 ? (int)cycles : 0;
+}
+
 // Event-heap nanoseconds elapsed in the running CPU slice: live cycles
 // plus whatever overshoot the slice inherited (see gSliceDriftIn).
 static double SliceLiveNanos()
@@ -245,6 +274,75 @@ static double BurstLiveNanos()
 {
 	return gBurst.nanosDone + SliceLiveNanos();
 }
+
+// Position of the running line (or burst of lines) since its raster began
+// at the hsync fall: completed CPU slices, plus the phase it started at.
+static double gRasterNanos = 0;
+
+// The GIME horizontal interrupt fires at the right edge of the picture, as
+// a heap event that runs only while $FF92 or $FF93 enables it. It belongs
+// to the GIME, not to the hsync edges, so it does not end scanline bursts.
+static double gGimeHsyncEdge = 0;	// edge the pending deadline was set for
+
+static double GimeHsyncEdgeNanos()
+{
+	return GimeHsyncIrqClock() * NanosPerLine / 912.0;
+}
+
+static void OnGimeHsync()
+{
+	GimeAssertHorzInterupt();
+	// Next line, following any change of picture width. FireExpired adds
+	// the delta after this returns.
+	const double edge = GimeHsyncEdgeNanos();
+	eventHeap.SetRearmDelta(evtGimeHsync, NanosPerLine + edge - gGimeHsyncEdge);
+	gGimeHsyncEdge = edge;
+}
+
+// Aim the event at the next right edge from the current raster position,
+// or stop it if nothing is enabled.
+static void SyncGimeHsync()
+{
+	if (!GimeHsyncIrqArmed())
+	{
+		if (eventHeap.GetEvent(evtGimeHsync).enabled)
+			eventHeap.SetEnabled(evtGimeHsync, false);
+		return;
+	}
+	const double live = gInCpuSlice ? SliceLiveNanos() : 0.0;
+	gGimeHsyncEdge = GimeHsyncEdgeNanos();
+	double wait = gGimeHsyncEdge - fmod(gRasterNanos + live, NanosPerLine);
+	if (wait <= 0)
+		wait += NanosPerLine;
+	eventHeap.SetDeadline(evtGimeHsync, live + wait);
+	eventHeap.SetEnabled(evtGimeHsync, true);
+}
+
+// $FF92 or $FF93 was written. Leave a running event alone: an edge the
+// current block has already run past is still owed, and fires after it.
+void CoCoGimeHsyncArm()
+{
+	if (GimeHsyncIrqArmed() == eventHeap.GetEvent(evtGimeHsync).enabled)
+		return;
+	SyncGimeHsync();
+	if (gInCpuSlice)
+		CPUCutSlice();
+}
+
+#if USE_GIME_LINELOG
+// Clocks (14.318 MHz, one per 640-mode pixel) from the hsync fall to the
+// guest store now executing. The live cycle count excludes the running
+// instruction, whose write is on its last cycle: 4 cycles in for an
+// extended STA, at most one less for the direct and short indexed forms.
+double CoCoRasterClock()
+{
+	constexpr int storeOffset = 4;
+	double nanos = gRasterNanos;
+	if (gInCpuSlice)
+		nanos += SliceLiveNanos() + storeOffset / CyclesPerNano;
+	return nanos * 912.0 / NanosPerLine;
+}
+#endif
 
 void CoCoLineObserve()
 {
@@ -298,7 +396,7 @@ static bool CanBurstLines()
 {
 	// VCC_NO_BURST: kill switch for A/B measurement and refuge.
 	static const bool no_burst = getenv("VCC_NO_BURST") != nullptr;
-	return !no_burst && !GimeHsyncIrqArmed() && !PiaHsyncIrqArmed() &&
+	return !no_burst && !PiaHsyncIrqArmed() &&
 	       !PakTickDemandActive();
 }
 
@@ -309,6 +407,8 @@ static void BurstLines(int count)
 	gBurst.linesFired = 0;
 	gBurst.nanosDone = 0;
 	gBurst.eventArmed = false;
+	gRasterNanos = 0;
+	SyncGimeHsync();
 	CPUCycle(NanosPerLine * count);
 	gBurst.active = false;
 	if (gBurst.eventArmed)
@@ -409,6 +509,20 @@ static void RunBlankLines(SystemState* st, int count)
 
 GimeGpu gGimeGpu;
 
+// Run one line and draw it.
+static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*))
+{
+#if USE_GIME_LINELOG
+	gGimeGpu.BeginLineLog();
+	HLINE();
+	(gGimeGpu.*draw)(st);
+	gGimeGpu.NextLineLog();
+#else
+	HLINE();
+	(gGimeGpu.*draw)(st);
+#endif
+}
+
 float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 {
 	static unsigned int FrameCounter=0;
@@ -473,12 +587,30 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	RunBlankLines(RFState, 3);
 
 	// Top Border actually begins here, but is offscreen
-	RunBlankLines(RFState, gGimeGpu.TopOffScreen);
+	int offScreen = gGimeGpu.TopOffScreen;
+#if USE_GIME_LINELOG
+	// Log the last line before the visible ones too: a block can run past
+	// its end, and those writes belong to the first line drawn.
+	if (!(FrameCounter % RFState->FrameSkip) && offScreen > 0)
+	{
+		RunBlankLines(RFState, offScreen - 1);
+		offScreen = 0;
+		gGimeGpu.BeginLineLog();
+		HLINE();
+		gGimeGpu.NextLineLog();
+	}
+#endif
+	RunBlankLines(RFState, offScreen);
 
 	if (!(FrameCounter % RFState->FrameSkip))
 	{
 		if (LockScreen())
+		{
+#if USE_GIME_LINELOG
+			gGimeGpu.EndLineLog();
+#endif
 			return 0;
+		}
 	}
 
 	// Lines with no draw calls this frame: frameskip, or the debugger has
@@ -493,10 +625,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		RunBlankLines(RFState, gGimeGpu.TopBoarder);
 	else
 	for (RFState->LineCounter = 0; RFState->LineCounter < gGimeGpu.TopBoarder; RFState->LineCounter++)
-	{
-		HLINE();
-		(gGimeGpu.*DrawTopBoarder[RFState->BitDepth])(RFState);
-	}
+		DrawnLine(RFState, DrawTopBoarder[RFState->BitDepth]);
 
 	// Main Screen begins here: LPF = 192, 200 (actually 199), 225
 	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenRender, 0);
@@ -504,10 +633,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		RunBlankLines(RFState, gGimeGpu.LinesperScreen);
 	else
 	for (RFState->LineCounter = 0; RFState->LineCounter < gGimeGpu.LinesperScreen; RFState->LineCounter++)		
-	{
-		HLINE();
-		(gGimeGpu.*UpdateScreen[RFState->BitDepth])(RFState);
-	}
+		DrawnLine(RFState, UpdateScreen[RFState->BitDepth]);
 
 	// Bottom Border begins here.
 	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenBottomBorder, 0);
@@ -515,21 +641,31 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		RunBlankLines(RFState, gGimeGpu.BottomBoarder);
 	else
 	for (RFState->LineCounter=0;RFState->LineCounter < gGimeGpu.BottomBoarder;RFState->LineCounter++)
+		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
+
+	int bottomOffScreen = gGimeGpu.BottomOffScreen;
+#if USE_GIME_LINELOG
+	// The last visible row is the first of the offscreen lines.
+	if (!skipDraw && bottomOffScreen > 0)
 	{
-		HLINE();
-		(gGimeGpu.*DrawBottomBoarder[RFState->BitDepth])(RFState);
+		--bottomOffScreen;
+		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
 	}
+	gGimeGpu.EndLineLog();
+#endif
 
 	if (!(FrameCounter % RFState->FrameSkip))
 	{
+#if !USE_GIME_LINELOG
 		if (!EmuState.Debugger.IsHalted())
 			(gGimeGpu.*DrawBottomBoarder[RFState->BitDepth])(RFState);
+#endif
 		UnlockScreen(RFState);
 		gGimeGpu.SetBoarderChange();
 	}
 
 	// Bottom Border continues but is offscreen
-	RunBlankLines(RFState, gGimeGpu.BottomOffScreen);
+	RunBlankLines(RFState, bottomOffScreen);
 
 	switch (SoundOutputMode)
 	{
@@ -582,12 +718,7 @@ void HSYNC(unsigned char level)
 	if (level == 0)
 	{
 		EmuState.Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenHSYNCLow, 0);
-		// With the HSYNC enable bits clear in $FF92/$FF93 the assert is an
-		// exact no-op (nothing latches, and LastGimeIrq/Firq always equal
-		// their routed state, so no CPU line moves) - skip it: this runs
-		// for every scanline, and the call was ~40% of the line-edge cost.
-		if (GimeHsyncIrqArmed())
-			GimeAssertHorzInterupt();
+		// The GIME horizontal interrupt is not here, see OnGimeHsync.
 		irq_hs(0);
 	}
 	else
@@ -644,22 +775,27 @@ _inline void HLINE()
 	if (EmuState.Debugger.IsHalted())
 		return; 
 
-	UpdateAudio();
-
-	// When neither hsync interrupt source is armed, nothing software-
+	// When the PIA hsync interrupt is not armed, nothing software-
 	// visible depends on where within the line the HSYNC edges land,
 	// so run the whole line as ONE CPU burst and fire the edges after.
 	// This halves the CPUExec entry/exit cost, which dominates at 57
 	// emulated cycles per call. The PIA HS status flag still flips and
 	// PakTimer still ticks, in the same order as the split path.
-	if (!GimeHsyncIrqArmed() && !PiaHsyncIrqArmed())
+	if (!PiaHsyncIrqArmed())
 	{
-		CPUCycle(NanosPerLine);
-		HSYNC(0);
-		PakTimer();
-		HSYNC(1);
+		// A block can run past the end of the line. As a burst of one, a
+		// PIA read out there sees the edge it is owed; without that, a
+		// loop polling for hsync never locks to the line.
+		BurstLines(1);
 		return;
 	}
+
+	UpdateAudio();
+
+	// This path drops hsync one pulse width before the line ends, so the
+	// raster is already that far along.
+	gRasterNanos = HSYNCWidthInNanos;
+	SyncGimeHsync();
 
 	// First part of the line
 	CPUCycle(NanosPerLine - HSYNCWidthInNanos);
@@ -724,7 +860,11 @@ _inline void CPUCycle(double NanosToRun)
 		CyclesThisLine = CycleDrift + nanosToConsume * CyclesPerNano;
 		if (CyclesThisLine >= 1)
 		{
-			const double whole = floor(CyclesThisLine);
+			// The CPU sees an interrupt at the first cycle boundary after
+			// it, so a slice that ends at one takes in that whole cycle.
+			SetSliceSlack(nanosToConsume);
+			const double whole = (hitsDeadline && gSliceSlack == 0)
+				? ceil(CyclesThisLine - 0.001) : floor(CyclesThisLine);
 			if (cycle_stats) { ++stat_execs; stat_cycles += (uint64_t)whole; }
 			gSliceDriftIn = CycleDrift;
 			gInCpuSlice = true;
@@ -761,6 +901,7 @@ _inline void CPUCycle(double NanosToRun)
 		NanosThisLine -= nanosToConsume;
 		if (gBurst.active)
 			gBurst.nanosDone += nanosToConsume;
+		gRasterNanos += nanosToConsume;
 		eventHeap.AdvanceTime(nanosToConsume);
 		if (hitsDeadline)
 			eventHeap.FireExpired(0);
@@ -860,6 +1001,7 @@ void MiscReset()
 	evtTimerInterrupt = eventHeap.Schedule("GIMETimer", 0, 0, OnTimerInterrupt, false);
 	evtAudioSample = eventHeap.Schedule("AudioSample", 0, 0, OnAudioSample, false);
 	evtBurstLine = eventHeap.Schedule("BurstLine", 0, 0, OnBurstLine, false);
+	evtGimeHsync = eventHeap.Schedule("GIMEHsync", 0, 0, OnGimeHsync, false);
 	return;
 }
 

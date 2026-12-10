@@ -105,6 +105,7 @@ namespace BlockJit
         // chain_slot_base disables linking entirely (x86 backend, or
         // cores that don't populate it).
         int*           cycle_for;        // &cpu_state.ChainCycleFor (budget)
+        int*           slack;            // &cpu_state.ChainSlack (0..kBudgetSlack)
         // Maintained deliverability byte: nonzero when the dispatcher
         // would act right now (deliverable interrupt per the CC masks,
         // SYNC wait, or halted-insn). Masked-but-asserted lines do NOT
@@ -145,7 +146,9 @@ namespace BlockJit
     enum Reg16   { R16_D, R16_X, R16_U, R16_COUNT };
 
     // Budget overshoot allowance, shared by the dispatcher's fits-check
-    // and the chain stub's. A block may start while (total_cycles -
+    // and the chain stub's. This is the most a slice allows: coco3.cpp
+    // lowers it (cpu_state.ChainSlack) for slices that end close to a
+    // GIME interrupt, so that no block runs past one. A block may start while (total_cycles -
     // slack) still fits the remaining slice budget; CPUCycle's drift
     // accounting absorbs the overshoot exactly (the same mechanism that
     // always absorbed last-instruction overshoot), so average timing is
