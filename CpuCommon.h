@@ -81,6 +81,20 @@ static inline bool InterruptDeliverable()
 }
 
 //
+// A block has run. The latch is clocked by every instruction, so by its end
+// the lines have been through. The dispatch loop clocks once more before it
+// looks; without this the request a short handler has just acknowledged is
+// still in the latch at its RTI, and is delivered a second time.
+//
+static inline bool LatchAfterBlock()
+{
+	if (InterruptsQuiet())
+		return false;
+	LatchInterrupts();
+	return true;
+}
+
+//
 // Clear the nmi interrupt
 //
 static inline void ClearNMI()

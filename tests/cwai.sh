@@ -25,4 +25,14 @@ for cpu in 0 1; do
     done
     echo "  ok: cpu $cpu, all tiers: $want"
 done
+# One handler entry per interrupt.
+for cpu in 0 1; do
+    for tier in X=1 VCC_NO_JIT=1 VCC_NO_TAKEN=1 VCC_NO_LINK=1 VCC_NO_BURST=1 VCC_NO_FASTMEM=1; do
+        got="$(env COCO_CPU=$cpu "$tier" tools/coco-run --headless --frames 2400 \
+               tests/guest/oneint.asm 2>&1 | grep -E '^ *[0-9]+ *$' | tr -d ' ' || true)"
+        [ -n "$got" ] && [ "$got" -ge 67 ] && [ "$got" -le 69 ] ||
+            { echo "  FAIL: cpu $cpu $tier: handler entered '$got' times, want 68"; exit 1; }
+    done
+    echo "  ok: cpu $cpu, all tiers: one entry per interrupt"
+done
 echo "cwai: PASS"

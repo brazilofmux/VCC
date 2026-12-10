@@ -566,7 +566,9 @@ int MC6809Exec(int CycleFor)
 			const CachedBlock* block = blockCache.Lookup(pc.Reg);
 			int remaining = CycleFor - CycleCounter;
 
-			if (block && block->total_cycles <= remaining)
+			// An interrupt due but still in the latch needs one
+			// instruction, not a whole block.
+			if (block && !InterruptDeliverable() && block->total_cycles <= remaining)
 			{
 				// We have a cached block and enough budget to execute it
 				// without being interrupted. Run all instructions in a
@@ -582,6 +584,8 @@ int MC6809Exec(int CycleFor)
 				if (JS_Ramp_Clock < 0xFFFF)
 					JS_Ramp_Clock += CycleCounter - PrevCycleCount;
 				PrevCycleCount = CycleCounter;
+				if (block->num_insns > 1)
+					LatchAfterBlock();
 
 				if (HaltedInsPending)
 					goto debugger_path;
