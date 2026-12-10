@@ -15,4 +15,14 @@ for cpu in 0 1; do
     done
     echo "  ok: $name, all tiers: $want"
 done
+# With an interrupt already pending neither SYNC nor CWAI may sleep.
+want='S1|C1|P1|'
+for cpu in 0 1; do
+    for tier in X=1 VCC_NO_JIT=1 VCC_NO_TAKEN=1 VCC_NO_LINK=1 VCC_NO_BURST=1 VCC_NO_FASTMEM=1; do
+        got="$(env COCO_CPU=$cpu "$tier" tools/coco-run --headless --frames 2000 \
+               tests/guest/synctst.asm 2>&1 | grep -E '^[SCP][0-9]' | sed 's/ *$//' | tr '\n' '|' || true)"
+        [ "$got" = "$want" ] || { echo "  FAIL: cpu $cpu $tier: got $got want $want"; exit 1; }
+    done
+    echo "  ok: cpu $cpu, all tiers: $want"
+done
 echo "cwai: PASS"

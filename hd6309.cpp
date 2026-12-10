@@ -4537,6 +4537,13 @@ void Nop_I(const DecodedInst* inst)
 
 void Sync_I(const DecodedInst* inst)
 { //13
+	// SYNC waits for a line to be asserted, not to change: with one
+	// already asserted, masked or not, it goes straight on.
+	if (InterruptLineOR)
+	{
+		CycleCounter+=4;
+		return;
+	}
 	CycleCounter=gCycleFor;
 	SyncWaiting=1;
 	RecomputeChainBreak();
@@ -5161,6 +5168,13 @@ void Cwai_I(const DecodedInst* inst)
 	// ends it (FIRQ included) only has to vector.
 	PushEntireState();
 	CwaiWaiting=1;
+	// Nothing to wait for, the dispatch loop delivers it.
+	if (InterruptDeliverable())
+	{
+		CycleCounter+=md[NATIVE6309] ? 22 : 20;
+		RecomputeChainBreak();
+		return;
+	}
 	CycleCounter=gCycleFor;
 	SyncWaiting=1;
 	RecomputeChainBreak();
@@ -8195,6 +8209,11 @@ int HD6309Exec(int CycleFor)
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting && !SyncWaiting)
 		{
+			if (InterruptDeliverable())
+			{
+				++CycleCounter;		// still in the latch
+				continue;
+			}
 			SyncWaiting = 1;
 			RecomputeChainBreak();
 		}
@@ -8548,6 +8567,11 @@ debugger_path:
 		// (delivery clears CwaiWaiting): keep waiting through a masked one.
 		if (CwaiWaiting && !SyncWaiting)
 		{
+			if (InterruptDeliverable())
+			{
+				++CycleCounter;		// still in the latch
+				continue;
+			}
 			SyncWaiting = 1;
 			RecomputeChainBreak();
 		}
