@@ -42,9 +42,9 @@ struct GimeGpu
 	using SyncFunction = std::function<void(int)>;
 
 	GimeGpu(SyncFunction hSync, SyncFunction vSync);
+	void Close();
 #endif
 	GimeGpu();
-	void Close();
 
 	unsigned int VidMask = 0x1FFFF;
 	unsigned char VresIndex = 0;
