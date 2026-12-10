@@ -84,6 +84,12 @@ namespace VCC
             if (dapThread.joinable())
             {
                 dapStop = true;
+
+                // Both the dap and emu threads SendMessage to this one, and the
+                // dap thread waits for the emu thread to let go of the session.
+                MSG msg;
+                while (WaitForSingleObject(dapThread.native_handle(), 10) == WAIT_TIMEOUT)
+                    PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
                 dapThread.join();
             }
         }
@@ -106,6 +112,34 @@ namespace VCC
         mStopAt2 = mStopAt = naddress;
         mStop = false;
         mStopAtStart = false;
+    }
+
+    ////////////////////////////////////////////////////////////////////////////
+
+    // dap thread
+    DebugMgr::~DebugMgr()
+    {
+        // The client may vanish, or the server be turned off, at any point. The
+        // emu thread could be waiting inside one of our hooks, so first make
+        // sure nothing can stop it there again. With no session, commands only
+        // run between frames, so by the second one the hooks are done with us
+        // (queued from the first to follow any OnStepIn left a command for).
+        // That drops the work still pending on our behalf.
+        std::atomic<bool> detached{ false };
+        auto done = &detached;
+        QEMU(
+            mBreakpoints.clear();
+            mStopAt = mStopAt2 = naddress;
+            mStop = mStopAtStart = mStopCall = false;
+            if (gDebugSession == this) gDebugSession = nullptr;
+            QEMU(
+                gEmuOnReset.Clear();
+                gEvents.Erase(ET_COMMAND);
+                *done = true
+            )
+        );
+        while (!detached)
+            Sleep(1);
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -310,7 +344,7 @@ namespace VCC
                 gEvents.Queue(Event::Frames{ 30 }, [=]()
                 {
                     QueueText(paste.c_str());
-                });
+                }, ET_COMMAND);
             };
 
             // on reset load program 
