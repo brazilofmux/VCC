@@ -55,6 +55,10 @@ frames  bsr     vsync
         lda     #13
         jsr     [OUTCH]
         orcc    #$50
+        lda     $FF03           ; PIA 60 Hz interrupt off: left pending, it
+        anda    #$FE            ; would end every SYNC at once
+        sta     $FF03
+        tst     $FF02
         lda     #$10
         sta     $FF93
         lda     #$24            ; red

@@ -591,14 +591,32 @@ drawing bugs:
   has this bug too.
 
 Not done: interrupts still arrive at block boundaries, and writes to
-video memory are not logged (nor are they upstream). Positions follow
-upstream's tables and have not been compared with a real CoCo 3.
+video memory are not logged (nor are they upstream). No position
+here has been compared with a real CoCo 3.
+
+Compared with upstream e5ca3c4 running on Windows: raster.asm draws the
+same 80 pixel bands, locked to the line. hsint.asm's band is 48 pixels (3
+cycles) further right there than here, on both CPUs. From the code: our
+CPU wakes from SYNC on the cycle boundary before the interrupt, upstream's
+on the one after, and upstream's then takes 2 more cycles. The half
+distance text bug shows on upstream's build and our fix corrects it there.
+
+Known timing gap, not changed yet: our 6309 charges no cycles for
+entering an interrupt, where upstream charges 10 for FIRQ and 19 for IRQ
+(21 in native mode). Our 6809 charges 15 and 24, upstream's now 10 and 19.
+
+SYNC and CWAI used to sleep when an interrupt was already pending, and
+woke only for a new one. If the pending line was the GIME's own, no new
+one came and the CPU stopped for good. Both cores now go by the level of
+the line. tests/guest/synctst.asm, run by tests/cwai.sh, covers it.
 
 Verified on the Mac: bands exactly 80 pixels wide; identical pictures
 with and without the JIT; twelve ordinary screens identical to the old
 drawing, and NitrOS-9 apart from its clock; suite, lockstep, and IRQ
 counts 874 / 29,914 in all tiers. Frames that are drawn cost 3 to 10%
-more; frameskipped speed is unchanged. Not built on Windows.
+more; frameskipped speed is unchanged. Windows builds clean and agrees: same tests,
+IRQ counts 874 / 29,920. There NitrOS-9 is 6 to 11% slower drawing every
+frame.
 
 ## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI
 
