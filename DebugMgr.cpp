@@ -344,7 +344,7 @@ namespace VCC
                 gEvents.Queue(Event::Frames{ 30 }, [=]()
                 {
                     QueueText(paste.c_str());
-                }, ET_COMMAND);
+                });
             };
 
             // on reset load program 
