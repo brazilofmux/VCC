@@ -2131,6 +2131,7 @@ static void EnsureChainStub()
     if (g_chain_stub != nullptr || g_no_link)
         return;
     if (g_addrs.chain_slot_base == nullptr || g_addrs.cycle_for == nullptr ||
+        g_addrs.slack == nullptr ||
         g_addrs.chain_slot_size == 0 || g_addrs.chain_slot_size > 0xFFFF)
     {
         g_no_link = true;   // core didn't provide the context
@@ -2153,7 +2154,8 @@ static void EnsureChainStub()
     };
     const uint32_t ssz = g_addrs.chain_slot_size;
     const bool size_pow2 = (ssz & (ssz - 1)) == 0;
-    if (!in_range(off_cycle_for, 4) || !in_range(off_pending, 1) ||
+    const int64_t off_slack     = (const uint8_t*)g_addrs.slack             - cbase;
+    if (!in_range(off_cycle_for, 4) || !in_range(off_slack, 4) || !in_range(off_pending, 1) ||
         !in_range(off_gen, 4) || !in_range(off_runs, 8) || !size_pow2)
     {
         g_no_link = true;   // layout contract not met; run unlinked
@@ -2210,12 +2212,13 @@ static void EnsureChainStub()
     emit_b_cond(&e, A64_COND_NE, 0);
 
     // Whole next block must fit the budget with the shared overshoot
-    // slack: cycles + total - kBudgetSlack <= CycleFor (same test as
+    // slack: cycles + total - ChainSlack <= CycleFor (same test as
     // the dispatcher's total_cycles <= remaining + slack). The
     // subtraction can go negative; the compare is signed.
     emit_ldrb_imm(&e, A64_W17, A64_W14, (uint32_t)offsetof(CachedBlock, total_cycles));
     emit_add_w32(&e, A64_W17, A64_W17, A64_W21);
-    emit_sub_w32_imm(&e, A64_W17, A64_W17, (uint32_t)kBudgetSlack);
+    emit_ldr_w32_imm(&e, A64_W12, A64_W23, (uint32_t)off_slack);
+    emit_sub_w32(&e, A64_W17, A64_W17, A64_W12);
     emit_cmp_w32_w32(&e, A64_W17, A64_W22);
     fixups[nfix++] = { e.offset, 0, A64_COND_GT, A64_W0 };
     emit_b_cond(&e, A64_COND_GT, 0);

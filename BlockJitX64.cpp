@@ -1986,6 +1986,7 @@ static void EnsureChainStub()
     if (g_chain_stub != nullptr || g_no_link)
         return;
     if (g_addrs.chain_slot_base == nullptr || g_addrs.cycle_for == nullptr ||
+        g_addrs.slack == nullptr ||
         g_addrs.chain_slot_size == 0 || g_addrs.chain_slot_size > 0xFFFF)
     {
         g_no_link = true;   // core didn't provide the context
@@ -1996,11 +1997,12 @@ static void EnsureChainStub()
     const int64_t off_pending = (const uint8_t*)g_addrs.chain_break       - cbase;
     const int64_t off_gen     = (const uint8_t*)g_addrs.generation_mirror - cbase;
     const int64_t off_runs    = (const uint8_t*)g_addrs.chain_runs        - cbase;
+    const int64_t off_slack   = (const uint8_t*)g_addrs.slack             - cbase;
     auto in_range = [](int64_t off) { return off >= 0 && off <= INT32_MAX; };
     const uint32_t ssz = g_addrs.chain_slot_size;
     const bool size_pow2 = (ssz & (ssz - 1)) == 0;
     if (!in_range(off_pending) || !in_range(off_gen) || !in_range(off_runs) ||
-        !size_pow2)
+        !in_range(off_slack) || !size_pow2)
     {
         g_no_link = true;   // layout contract not met; run unlinked
         return;
@@ -2050,11 +2052,14 @@ static void EnsureChainStub()
     fixups[nfix++] = emit_pos(&e) - 4;
 
     // Whole next block must fit the budget with the shared overshoot
-    // slack: cycles + total - kBudgetSlack <= CycleFor (signed).
+    // slack: cycles + total <= CycleFor + ChainSlack (signed). r8 held
+    // the PC for the tag check above and is free again.
     emit_load8u(&e, X64_RAX, X64_R9, (int32_t)offsetof(CachedBlock, total_cycles));
     emit_add_rr(&e, X64_RAX, R_CYC);
-    emit_add_r_imm(&e, X64_RAX, -(int32_t)kBudgetSlack);
-    emit_cmp_r32_mem32(&e, X64_RAX, R_STATE, (int32_t)off_cycle_for_stub);
+    emit_load32(&e, X64_R8, R_STATE, (int32_t)off_cycle_for_stub);
+    emit_load32(&e, X64_RCX, R_STATE, (int32_t)off_slack);
+    emit_add_rr(&e, X64_R8, X64_RCX);
+    emit_cmp_rr(&e, X64_RAX, X64_R8);
     emit_jcc_rel32(&e, X64_CC_G, 0);
     fixups[nfix++] = emit_pos(&e) - 4;
 

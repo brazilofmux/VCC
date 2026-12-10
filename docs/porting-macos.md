@@ -590,20 +590,32 @@ drawing bugs:
   the screen, because HorzBeam counts attribute bytes. Upstream's code
   has this bug too.
 
-Not done: interrupts still arrive at block boundaries, and writes to
-video memory are not logged (nor are they upstream). No position
-here has been compared with a real CoCo 3.
+Not done: writes to video memory are not logged (nor are they upstream).
+No position here has been compared with a real CoCo 3.
 
 Compared with upstream e5ca3c4 running on Windows: raster.asm draws the
-same 80 pixel bands, locked to the line. hsint.asm's band is 48 pixels (3
-cycles) further right there than here, on both CPUs. From the code: our
-CPU wakes from SYNC on the cycle boundary before the interrupt, upstream's
-on the one after, and upstream's then takes 2 more cycles. The half
-distance text bug shows on upstream's build and our fix corrects it there.
+same 80 pixel bands, locked to the line, and hsint.asm's bands land on the
+same pixels as here: 224 in 32 columns, 288 in 40. The half distance text
+bug shows on upstream's build and our fix corrects it there.
 
-Known timing gap, not changed yet: our 6309 charges no cycles for
-entering an interrupt, where upstream charges 10 for FIRQ and 19 for IRQ
-(21 in native mode). Our 6809 charges 15 and 24, upstream's now 10 and 19.
+Getting those pixels to agree took four changes to interrupt timing:
+
+- Entering an interrupt costs 10 cycles for FIRQ and 19 for IRQ and NMI,
+  2 more in native mode, 7 after CWAI, as upstream has it. Our 6309
+  charged nothing and our 6809 15 and 24.
+- Waking from SYNC or CWAI costs 2 cycles.
+- The CPU sees an interrupt at the first cycle boundary after it.
+- No block runs past a GIME horizontal or timer interrupt. Blocks may
+  overrun a slice by 48 cycles (kBudgetSlack), which made these up to 48
+  cycles late. The allowance is now per slice (CoCoSliceSlack): the room
+  left before the next such interrupt. Both JIT backends read it.
+
+Interrupts that end a frame or line slice still use the full allowance,
+so vertical and PIA interrupts can be up to 48 cycles late.
+
+A handler short enough to run as one block used to be entered twice for
+each interrupt, because the interrupt latch was clocked between blocks
+and still held the request at its RTI. tests/guest/oneint.asm covers it.
 
 SYNC and CWAI used to sleep when an interrupt was already pending, and
 woke only for a new one. If the pending line was the GIME's own, no new
@@ -614,8 +626,8 @@ Verified on the Mac: bands exactly 80 pixels wide; identical pictures
 with and without the JIT; twelve ordinary screens identical to the old
 drawing, and NitrOS-9 apart from its clock; suite, lockstep, and IRQ
 counts 874 / 29,914 in all tiers. Frames that are drawn cost 3 to 10%
-more; frameskipped speed is unchanged. Windows builds clean and agrees: same tests,
-IRQ counts 874 / 29,920. There NitrOS-9 is 6 to 11% slower drawing every
+more; frameskipped speed is unchanged. The same on Windows at f84b957, before the
+interrupt timing changes, with IRQ counts 874 / 29,920. There NitrOS-9 is 6 to 11% slower drawing every
 frame.
 
 ## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI

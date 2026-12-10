@@ -208,6 +208,8 @@ struct Hd6309State
 	// Spill slot for emitted code (e.g. an RMW effective address held
 	// across a slow-path helper call that clobbers the scratch regs).
 	uint16_t      JitScratch16 = 0;
+	// How far a block may run past ChainCycleFor in this slice.
+	int           ChainSlack = 0;
 };
 
 static Hd6309State cpu_state;
@@ -742,6 +744,7 @@ void HD6309Reset()
 	cc[F]=1;
 	SyncWaiting=0;
 	CwaiWaiting=0;
+	WakeCycles=0;
 	ClearInterrupts();
 	// After ClearInterrupts, never before: it drops every line and resets
 	// the latch, and ChainBreak (which also checks latch settling) must be
@@ -938,6 +941,7 @@ void HD6309Init()
 		// their successors when the dispatcher would only re-derive
 		// what the stub can check itself.
 		addrs.cycle_for         = &gCycleFor;
+		addrs.slack             = &cpu_state.ChainSlack;
 		addrs.chain_break       = &cpu_state.ChainBreak;
 		addrs.generation_mirror = &cpu_state.ChainGeneration;
 		addrs.chain_slot_base   = blockCache.SlotBase();
@@ -5171,7 +5175,7 @@ void Cwai_I(const DecodedInst* inst)
 	// Nothing to wait for, the dispatch loop delivers it.
 	if (InterruptDeliverable())
 	{
-		CycleCounter+=md[NATIVE6309] ? 22 : 20;
+		CycleCounter+=md[NATIVE6309] ? 19 : 17;	// 15 to stack, 2 to wake
 		RecomputeChainBreak();
 		return;
 	}
@@ -8151,12 +8155,16 @@ static inline void ReplayBlock(const CachedBlock* block, int cycle_limit)
 	}
 }
 
+extern int CoCoSliceSlack(int most);
+
 int HD6309Exec(int CycleFor)
 {
     extern int JS_Ramp_Clock;
 	int PrevCycleCount = 0;
-	CycleCounter = 0;
+	CycleCounter = WakeCycles;
+	WakeCycles = 0;
 	gCycleFor = CycleFor;
+	cpu_state.ChainSlack = CoCoSliceSlack(BlockJit::kBudgetSlack);
 	// A prior HD6309CutSlice may have forced ChainBreak; restore truth.
 	RecomputeChainBreak();
 
@@ -8234,7 +8242,7 @@ int HD6309Exec(int CycleFor)
 			const CachedBlock* block = blockCache.Lookup(PC_REG);
 			int remaining = gCycleFor - CycleCounter;
 
-			if (block && !settling && block->total_cycles <= remaining + BlockJit::kBudgetSlack)
+			if (block && !settling && block->total_cycles <= remaining + cpu_state.ChainSlack)
 			{
 				if (gBudgetStats) ++gDispFit;
 				// CRITICAL: if a recording is in progress, end it HERE before
@@ -8693,10 +8701,12 @@ void cpu_firq()
 	{
 		// CWAI already stacked everything.
 		CwaiWaiting = 0;
+		CycleCounter += 7;
 	}
 	else if (md[FIRQMODE])	//6309
 	{
 		PushEntireState();
+		CycleCounter += md[NATIVE6309] ? 21 : 19;
 	}
 	else
 	{
@@ -8704,6 +8714,7 @@ void cpu_firq()
 		MemWrite8(pc.B.lsb, --S_REG);
 		MemWrite8(pc.B.msb, --S_REG);
 		MemWrite8(getcc(), --S_REG);
+		CycleCounter += 10;
 	}
 	cc[I] = 1;
 	cc[F] = 1;
@@ -8733,8 +8744,12 @@ void cpu_irq()
 
 	const unsigned short sPC_REG = PC_REG;
 	if (!CwaiWaiting)
+	{
 		PushEntireState();
+		CycleCounter += md[NATIVE6309] ? 14 : 12;
+	}
 	CwaiWaiting = 0;
+	CycleCounter += 7;
 	PC_REG = MemRead16(VIRQ);
 	IDEBUG(Call(PC_REG, sPC_REG, sPC_REG));
 	cc[I] = 1;
@@ -8751,8 +8766,12 @@ void cpu_nmi()
 
 	const unsigned short sPC_REG = PC_REG;
 	if (!CwaiWaiting)
+	{
 		PushEntireState();
+		CycleCounter += md[NATIVE6309] ? 14 : 12;
+	}
 	CwaiWaiting = 0;
+	CycleCounter += 7;
 	cc[I] = 1;
 	cc[F] = 1;
 	RecomputeChainBreak();
@@ -9250,6 +9269,8 @@ void HD6309AssertInterupt(InterruptSource src, Interrupt interrupt)
 	RecomputeChainBreak();
 	if (SyncWaiting || interrupt == INT_NMI)
 		LatchInterrupts();
+	if (SyncWaiting)
+		ChargeWake();
 	SyncWaiting = 0;
 	RecomputeChainBreak();
 
@@ -9325,6 +9346,7 @@ void HD6309ForcePC(unsigned short NewPC)
 	PC_REG=NewPC;
 	SyncWaiting=0;
 	CwaiWaiting=0;
+	WakeCycles=0;
 	return;
 }
 

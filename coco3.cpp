@@ -114,6 +114,7 @@ void (*AudioEvent)()=AudioOut;
 static EventHeap eventHeap;
 static int evtTimerInterrupt = -1;
 static int evtAudioSample = -1;
+static int evtGimeHsync = -1;
 
 // GIME timer state beyond the event itself (see SetMasterTickCounter).
 static bool gTimerOverdue = true;
@@ -232,6 +233,34 @@ static void OnBurstLine()
 		eventHeap.SetEnabled(evtBurstLine, false);
 }
 
+// True between slices if guest time is partway through a CPU cycle: slices
+// run whole cycles and leave the fraction in CycleDrift.
+bool CoCoPartialCycle()
+{
+	return !gInCpuSlice && CycleDrift > 0.001;
+}
+
+// Cycles a block may run past the end of the slice about to start, at most
+// `most`: up to the next GIME horizontal or timer interrupt, which must not
+// arrive late. Other events only need the time to come out right on average.
+static int gSliceSlack = 0;
+int CoCoSliceSlack(int most)
+{
+	return gSliceSlack < most ? gSliceSlack : most;
+}
+static void SetSliceSlack(double sliceNanos)
+{
+	double room = 1e9;
+	for (int id : { evtGimeHsync, evtTimerInterrupt })
+	{
+		const ScheduledEvent& e = eventHeap.GetEvent(id);
+		if (e.enabled && e.deadline - sliceNanos < room)
+			room = e.deadline - sliceNanos;
+	}
+	const double cycles = room * CyclesPerNano;
+	gSliceSlack = cycles > 1000 ? 1000 : cycles > 0 ? (int)cycles : 0;
+}
+
 // Event-heap nanoseconds elapsed in the running CPU slice: live cycles
 // plus whatever overshoot the slice inherited (see gSliceDriftIn).
 static double SliceLiveNanos()
@@ -253,7 +282,6 @@ static double gRasterNanos = 0;
 // The GIME horizontal interrupt fires at the right edge of the picture, as
 // a heap event that runs only while $FF92 or $FF93 enables it. It belongs
 // to the GIME, not to the hsync edges, so it does not end scanline bursts.
-static int evtGimeHsync = -1;
 static double gGimeHsyncEdge = 0;	// edge the pending deadline was set for
 
 static double GimeHsyncEdgeNanos()
@@ -832,7 +860,11 @@ _inline void CPUCycle(double NanosToRun)
 		CyclesThisLine = CycleDrift + nanosToConsume * CyclesPerNano;
 		if (CyclesThisLine >= 1)
 		{
-			const double whole = floor(CyclesThisLine);
+			// The CPU sees an interrupt at the first cycle boundary after
+			// it, so a slice that ends at one takes in that whole cycle.
+			SetSliceSlack(nanosToConsume);
+			const double whole = (hitsDeadline && gSliceSlack == 0)
+				? ceil(CyclesThisLine - 0.001) : floor(CyclesThisLine);
 			if (cycle_stats) { ++stat_execs; stat_cycles += (uint64_t)whole; }
 			gSliceDriftIn = CycleDrift;
 			gInCpuSlice = true;

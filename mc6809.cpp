@@ -517,7 +517,8 @@ int MC6809Exec(int CycleFor)
 {
 	extern int JS_Ramp_Clock;
 	int PrevCycleCount = 0;
-	CycleCounter=0;
+	CycleCounter=WakeCycles;
+	WakeCycles=0;
 	gCutRequested = false;
 
 	if (DebuggerActive())
@@ -1410,7 +1411,7 @@ void Do_Opcode(int CycleFor)
 		// Nothing to wait for, the dispatch loop delivers it.
 		if (InterruptDeliverable())
 		{
-			CycleCounter+=20;
+			CycleCounter+=17;	// 15 to stack, 2 to wake
 			break;
 		}
 		CycleCounter=CycleFor;
@@ -3645,6 +3646,7 @@ void cpu_firq()
 		MemWrite8(pc.B.lsb, --s.Reg);
 		MemWrite8(pc.B.msb, --s.Reg);
 		MemWrite8(get_cc_flags(), --s.Reg);
+		CycleCounter += 3;
 	}
 	CwaiWaiting = 0;
 	cc[I] = true;
@@ -3652,7 +3654,7 @@ void cpu_firq()
 	pc.Reg = MemRead16(VFIRQ);
 	IDEBUG(Call(PC_REG, sPC_REG, sPC_REG));
 
-	CycleCounter += 15;			// 10 Cycles to respond, 5 cycles to stack and load PC.
+	CycleCounter += 7;			// 10 in all, or 7 if CWAI did the stacking.
 
 	if (EmuState.Debugger.IsTracing())
 		EmuState.Debugger.TraceCaptureInterruptExecuting(INT_FIRQ, CycleCounter, MC6809GetState());
@@ -3665,14 +3667,17 @@ void cpu_irq()
 
 	const unsigned short sPC_REG = PC_REG;
 	if (!CwaiWaiting)
+	{
 		PushEntireState();
+		CycleCounter += 12;
+	}
 	CwaiWaiting = 0;
 
 	pc.Reg = MemRead16(VIRQ);
 	IDEBUG(Call(PC_REG, sPC_REG, sPC_REG));
 	cc[I] = true;
 
-	CycleCounter += 24;			// 10 Cycles to respond, 14 cycles to stack and load PC.
+	CycleCounter += 7;			// 19 in all, or 7 if CWAI did the stacking.
 
 	if (EmuState.Debugger.IsTracing())
 		EmuState.Debugger.TraceCaptureInterruptExecuting(INT_IRQ, CycleCounter, MC6809GetState());
@@ -3685,14 +3690,17 @@ void cpu_nmi()
 
 	const unsigned short sPC_REG = PC_REG;
 	if (!CwaiWaiting)
+	{
 		PushEntireState();
+		CycleCounter += 12;
+	}
 	CwaiWaiting = 0;
 	cc[I] = true;
 	cc[F] = true;
 	pc.Reg = MemRead16(VNMI);
 	IDEBUG(Call(PC_REG, sPC_REG, sPC_REG));
 
-	CycleCounter += 24;			// 10 Cycles to respond, 14 cycles to stack and load PC.
+	CycleCounter += 7;			// 19 in all, or 7 if CWAI did the stacking.
 
 	if (EmuState.Debugger.IsTracing())
 		EmuState.Debugger.TraceCaptureInterruptExecuting(INT_NMI, CycleCounter, MC6809GetState());
@@ -3726,6 +3734,8 @@ void MC6809AssertInterupt(InterruptSource src, Interrupt interrupt)
 	InterruptLineOR |= Bit(interrupt);
 	if (SyncWaiting || interrupt == INT_NMI)
 		LatchInterrupts();
+	if (SyncWaiting)
+		ChargeWake();
 	SyncWaiting = 0;
 
 	if (EmuState.Debugger.IsTracing())

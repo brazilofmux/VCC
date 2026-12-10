@@ -81,6 +81,18 @@ static inline bool InterruptDeliverable()
 }
 
 //
+// Cycles the next Exec owes for waking from SYNC or CWAI: two, counted
+// from the first cycle boundary after the line was asserted. The sleeping
+// CPU gave up its slice at the whole cycle before that.
+//
+extern bool CoCoPartialCycle();
+static int WakeCycles = 0;
+static inline void ChargeWake()
+{
+	WakeCycles = CoCoPartialCycle() ? 3 : 2;
+}
+
+//
 // A block has run. The latch is clocked by every instruction, so by its end
 // the lines have been through. The dispatch loop clocks once more before it
 // looks; without this the request a short handler has just acknowledged is
