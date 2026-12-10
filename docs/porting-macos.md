@@ -574,7 +574,7 @@ The GIME horizontal interrupt now fires at the right edge of the
 picture, 759 or 825 clocks after the hsync fall, where upstream puts it.
 It used to fire at the fall, so colors changed by its handler landed
 late. It is a heap event that runs only while $FF92 or $FF93 enables it,
-so it no longer ends scanline bursts: a program using it runs about 17%
+so it no longer ends scanline bursts: the test program below runs about 17%
 faster than before. The PIA hsync interrupt still fires at the fall and
 still forces single lines.
 
