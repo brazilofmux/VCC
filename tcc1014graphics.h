@@ -66,7 +66,10 @@ struct GimeGpu
 	unsigned char HorzOffsetReg = 0;
 	unsigned char Hoffset = 0;
 	unsigned char NewHoffset = 0;
-	unsigned short TagY = 0;
+	unsigned int RowAddress = 0;	// video memory address of the row being drawn
+	unsigned int RowLine = 0;		// line within that row
+	int PictureTop = 0;				// where this frame's picture was begun,
+	int PictureLines = 0;			// and its height, whatever the mode is now
 	unsigned char VertScroll = 0;
 	unsigned char UnderlineRow = 0;
 	unsigned int BoarderColor32 = 0;
@@ -91,27 +94,39 @@ struct GimeGpu
 
 	//This routine gets called every time a software video register get updated.
 	void SetupDisplay();
+	void ModeUpdate(UpdateFunction func);
+	void BeginDrawing();
+	void EndDrawing();
 	int Pmode4MonType() const;
 	void TogBlinkState();
 
-	unsigned int GetRowLine(int y)
+	// The GIME walks through video memory: it moves on by the pitch of the
+	// moment after the last line of each row. So a mode change part way down
+	// the screen leaves the rows above it alone.
+	void BeginPicture()
 	{
-		auto vScroll = CompatMode == 0 ? VertScroll : 0;
-		auto rowLine = (y + vScroll) % LinesperRow;
-		return rowLine;
+		PictureTop = VertCenter;
+		PictureLines = LinesperScreen;
+		StartofVidram = NewStartofVidram;
+		const unsigned int scroll = CompatMode == 0 ? VertScroll : 0;
+		RowLine = scroll % LinesperRow;
+		RowAddress = StartofVidram;
+		if ((CC3Vmode & 7) != 7)
+			RowAddress += (scroll / LinesperRow) * VPitch * ExtendedText;
 	}
 
-	unsigned int GetAddressStart(int y)
+	void NextPictureLine()
 	{
-		auto vScroll = CompatMode == 0 ? VertScroll : 0;
-		auto row = (y + vScroll) / LinesperRow;
-		if ((CC3Vmode & 7) == 7) row = 0;
-		return StartofVidram + (row * VPitch * ExtendedText);
+		if (++RowLine < LinesperRow)
+			return;
+		RowLine = 0;
+		if ((CC3Vmode & 7) != 7)	// one row, repeated down the screen
+			RowAddress += VPitch * ExtendedText;
 	}
 
 	unsigned int GetYStride(int y, unsigned int pitch)
 	{
-		return (((y + VertCenter) * 2) * pitch) + HorzCenter - 1;
+		return (((y + PictureTop) * 2) * pitch) + HorzCenter - 1;
 	}
 
 	unsigned char GetFontRowCC3(unsigned char ch, unsigned int line)
@@ -324,6 +339,11 @@ private:
 	int mRightEdge = 0;			// pixels to right screen edge
 	int mLeftDraw = 0;			// offset from real pixel to left screen edge
 	bool mImmediate = true;		// changes apply as made, not logged
+#endif
+#if USE_GIME_LINELOG
+	bool mDrawing = false;			// a line is being drawn
+	unsigned char mVdgPiaWritten = 0;	// CC2VDGPiaMode, before it applies
+	std::vector<UpdateFunction> mModeUpdates;	// waiting for the end of the line
 #endif
 };
 
