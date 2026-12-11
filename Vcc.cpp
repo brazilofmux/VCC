@@ -1284,11 +1284,14 @@ unsigned __stdcall EmuLoop(HANDLE hEvent)
 				}
 				EmuState.ResetPending = 0;
 			}
+
+			// RenderFrame runs these too, but not while off or paused
+			while (gEmuCommand.ExecuteNext())
+				;
+
 			if (EmuState.EmulationRunning == 1) {
 				FPS += RenderFrame(&EmuState,Now);
 			} else {
-				while (gEmuCommand.ExecuteNext())	// RenderFrame does this when running
-					;
 				FPS += Static(&EmuState);
 			}
 		}
