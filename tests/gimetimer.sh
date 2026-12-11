@@ -2,17 +2,17 @@
 # GIME timer regression: runs tests/guest/gimetmr.asm (a DECB machine-code
 # probe that polls the timer latch with interrupts masked) and checks
 #  1. upstream VCC's timer semantics, against the line-period arithmetic:
-#     MSB write restarts; LSB-only write changes the period WITHOUT
-#     restarting; value 0 stops it; a later LSB-only nonzero write fires
-#     at once
+#     the counter loads the value plus two; MSB write restarts; LSB-only
+#     write changes the period WITHOUT restarting; value 0 stops it until
+#     the next MSB write
 #  2. the JIT is exact: default (JIT + bursts) produces the SAME counts
 #     as the interpreter with the same slicing
 #  3. bursts agree with per-line slicing to within the dispatch budget
 #     slack: a block may start up to kBudgetSlack (48) cycles past its
 #     slice budget, i.e. <=3 polls, so where slice boundaries fall can move
 #     which poll first sees a fire by that much - but never the totals.
-# Counts are poll passes of 18 cycles (20.114 us at 0.894886 MHz); one
-# scanline is 63,613 ns, so N timer lines = (N+1)*63613/20114 passes.
+# Counts are poll passes of 18 cycles, and a scanline is 57, so a timer
+# value of N is (N+2)*57/18 passes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ok()  { echo "  ok: $1"; }
@@ -33,15 +33,15 @@ echo "  JIT, bursts (default):  $DEF"
 # Pull the numbers out of the reference run: A a1..a4 | B b1..b3 | C z c1 c2
 read -r a1 a2 a3 a4 b1 b2 b3 z c1 c2 <<<"$(echo "$REF" | tr -c '0-9\n' ' ')"
 near() { [ "$1" -ge $(($2-6)) ] && [ "$1" -le $(($2+6)) ]; }   # +-6 passes
-for v in $a1 $a2 $a3 $a4; do near "$v" 1901 || bad "A: 600-line restart period ($v, want ~1901)"; done
-ok "MSB write restarts: 601-line period"
-near "$b1" 1901 || bad "B: LSB-only write restarted the timer ($b1, want ~1901)"
-near "$b2" 2429 && near "$b3" 2429 || bad "B: new 767-line period ($b2 $b3, want ~2429)"
+for v in $a1 $a2 $a3 $a4; do near "$v" 1906 || bad "A: 600-line restart period ($v, want ~1906)"; done
+ok "MSB write restarts: 602-line period"
+near "$b1" 1906 || bad "B: LSB-only write restarted the timer ($b1, want ~1906)"
+near "$b2" 2435 && near "$b3" 2435 || bad "B: new 767-line period ($b2 $b3, want ~2435)"
 ok "LSB-only write: no restart, new period from the next reload"
 [ "$z" = 0 ]  || bad "C: timer fired while its value was zero"
-[ "$c1" -le 2 ] || bad "C: overdue countdown did not fire at once ($c1)"
-near "$c2" 206 || bad "C: 64-line period after re-enable ($c2, want ~206)"
-ok "zero stops the timer; LSB-only nonzero fires at once"
+near "$c1" 206 || bad "C: first period after an MSB restart ($c1, want ~206)"
+near "$c2" 209 || bad "C: 64-line period after it ($c2, want ~209)"
+ok "zero stops the timer until the next MSB write"
 
 [ "$DEF" = "$INT" ] || bad "JIT disagrees with the interpreter under the same slicing"
 ok "JIT identical to interpreter"

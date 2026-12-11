@@ -24,11 +24,7 @@ This file is part of VCC (Virtual Color Computer).
 
 static unsigned char Lpf[4]={192,199,225,225}; // 2 is really undefined but I gotta put something here.
 static unsigned char VcenterTable[4] = { 25,19,8,8 };
-#if USE_NEWTIMING
 static unsigned char TopOffScreenTable[4] = { 11,15,11,11 };
-#else
-static unsigned char TopOffScreenTable[4] = { 11,14,11,11 };
-#endif
 static unsigned char BottomOffScreenTable[4] = { 5,1,5,5 };
 
 struct GimeGpu

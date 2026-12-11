@@ -266,6 +266,13 @@ int HD6309LiveCycles()
 	return CycleCounter;
 }
 
+// Set by an instruction that must be the last of its block: one that wrote
+// over cached code, or cut the CPU slice. The recorder ends its recording
+// there, so a self-modifying sequence (write, then execute the written
+// bytes) always splits into separate blocks - the later block re-decodes
+// AFTER the write, exactly like the pre-trace behavior for DECB's CHRGET.
+static bool gEndBlockHere = false;
+
 // End the current HD6309Exec slice as soon as possible: the dispatcher
 // and replay loops test gCycleFor, and ChainBreak makes native chains
 // bail at their next transition or back-edge (bounded by one block).
@@ -276,6 +283,7 @@ void HD6309CutSlice()
 {
 	gCycleFor = CycleCounter;
 	cpu_state.ChainBreak = 1;
+	gEndBlockHere = true;
 }
 
 static std::vector<unsigned short> CPUBreakpoints;
@@ -426,16 +434,10 @@ BOOL DoingTFM = false;
 //--- Block Cache ---
 static BlockCache blockCache;
 
-// Set whenever a memory write lands on cached code. The recorder ends
-// its recording after any instruction that trips this, so a self-
-// modifying sequence (write, then execute the written bytes) always
-// splits into separate blocks - the later block re-decodes AFTER the
-// write, exactly like the pre-trace behavior for DECB's CHRGET.
-static bool gCodeWriteTripped = false;
 
 static void HD6309BlockInvalidate(unsigned short address) {
 	if (blockCache.InvalidateIfCached(address))
-		gCodeWriteTripped = true;
+		gEndBlockHere = true;
 }
 static void HD6309BlockInvalidateAll() {
 	blockCache.InvalidateAll();
@@ -8089,6 +8091,7 @@ static inline void ReplayBlock(const CachedBlock* block, int cycle_limit)
 	const DecodedInst* end = ip + block->num_insns;
 	const uint32_t entry_gen = block->generation;
 	unsigned short lpc = PC_REG;
+	gEndBlockHere = false;
 
 	if (block->taken_mask == 0)
 	{
@@ -8105,7 +8108,7 @@ static inline void ReplayBlock(const CachedBlock* block, int cycle_limit)
 			if (PC_REG != lpc)
 				break;
 			ip++;
-			if (block->generation != entry_gen)
+			if (block->generation != entry_gen || gEndBlockHere)
 				break;
 		}
 		return;
@@ -8132,7 +8135,7 @@ static inline void ReplayBlock(const CachedBlock* block, int cycle_limit)
 		// THIS block (DECB's CHRGET rewrites its own LDA operand every
 		// call), the remaining pre-decoded instructions may be stale -
 		// stop at this boundary and let the dispatcher re-decode.
-		if (block->generation != entry_gen)
+		if (block->generation != entry_gen || gEndBlockHere)
 			break;
 		// Loop back-edge (taken guard): bound interrupt latency to one
 		// loop iteration, like the short pre-trace blocks did - an
@@ -8448,14 +8451,16 @@ int HD6309Exec(int CycleFor)
 				(opcode >= (trace_taken ? 0x20 : 0x21)) && opcode <= 0x2F;
 			bool is_terminator = IsBlockTerminator(insn_pc, opcode) && !is_guardable;
 			uint16_t expected_next_pc = (uint16_t)(insn_pc + GetInstructionLengthAt(insn_pc));
-			gCodeWriteTripped = false;
+			gEndBlockHere = false;
 			LogPcDiag(insn_pc);
 			PC_REG = insn_pc + 1;
 			JmpVec1[opcode](nullptr);
 			// An instruction that wrote over cached code ends the block:
 			// anything decoded after it must be re-decoded post-write
-			// (self-modifying sequences like DECB's CHRGET).
-			if (gCodeWriteTripped)
+			// (self-modifying sequences like DECB's CHRGET). So does one
+			// that cut the slice: it may have scheduled an interrupt the
+			// rest of the block would run past.
+			if (gEndBlockHere)
 				is_terminator = true;
 
 			if (blockCache.IsRecording())

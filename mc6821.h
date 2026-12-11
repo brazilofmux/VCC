@@ -31,6 +31,7 @@ void SetMonState(BOOL);
 unsigned char VDG_Mode();
 void irq_hs(int);
 unsigned char PiaHsyncIrqArmed();
+unsigned char PiaFieldSyncIrqArmed(int phase);
 void irq_fs(int);
 void AssertCart();
 void SetCart(bool lineState);

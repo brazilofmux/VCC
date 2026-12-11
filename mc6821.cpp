@@ -236,7 +236,10 @@ void pia0_write(unsigned char data,unsigned char port)
 	// A control-register write can arm the hsync IRQ (CA1/CB1 enable
 	// bits), which creates a per-line obligation mid-burst: catch up
 	// and cut so the remaining lines deliver edges on time.
-	CoCoLineObserveAndCut();
+	if (port & 1)
+		CoCoLineObserveAndCut();
+	else
+		CoCoLineObserve();
 
 	unsigned char dda,ddb;
 	dda=(rega[1] & 4);
@@ -357,6 +360,12 @@ unsigned char VDG_Mode()
 unsigned char PiaHsyncIrqArmed()
 {
 	return rega[1] & 1;
+}
+
+// Would the next field sync edge, 0 falling or 1 rising, interrupt?
+unsigned char PiaFieldSyncIrqArmed(int phase)
+{
+	return (rega[3] & 1) && ((rega[3] >> 1) & 1) == phase;
 }
 
 void irq_hs(int phase)	//63.5 uS

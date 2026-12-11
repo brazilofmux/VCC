@@ -1,6 +1,6 @@
 #!/bin/bash
 # GIME horizontal interrupt: runs tests/guest/hsint.asm and checks
-#  1. one interrupt per line: 262 x 10 frames, give or take one
+#  1. one interrupt per line: 263 x 10 frames, give or take one
 #  2. it fires at the right edge of the picture, 759 clocks after the
 #     hsync fall for 512 wide modes and 825 for 640. The CPU sees it at
 #     the next cycle boundary (768, 832) and spends 2 cycles waking from
@@ -50,8 +50,8 @@ for mode in 32:224 40:288 text:288 firq:64; do
             build/vcc-headless "$HOME/roms/coco3.rom" 2400 \
             "${setup}"$'LOADM"HSINT"\n~~~~~~~~~~'"$run"$'\n' >/dev/null 2>&1
         n="$(sed -n 's/^ *H *\([0-9][0-9]*\).*/\1/p' "$W/screen.txt")"
-        [ -n "$n" ] && [ "$n" -ge 2619 ] && [ "$n" -le 2621 ] ||
-            { echo "  FAIL: $name: counted '$n' interrupts, want 2620"; exit 1; }
+        [ -n "$n" ] && [ "$n" -ge 2629 ] && [ "$n" -le 2631 ] ||
+            { echo "  FAIL: $name: counted '$n' interrupts, want 2630"; exit 1; }
         python3 - "$W/shot.bmp" "${mode#*:}" "$name" <<'PY'
 import sys
 d = open(sys.argv[1], 'rb').read()[54:]
