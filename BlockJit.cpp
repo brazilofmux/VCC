@@ -19,6 +19,7 @@ This file is part of VCC (Virtual Color Computer).
 
 #include "BlockJit.h"
 #include "BlockCache.h"
+#include <cstdlib>
 #include <cstring>
 #include <Windows.h>
 
@@ -34,6 +35,7 @@ namespace BlockJit
 static constexpr size_t kArenaSize = 16 * 1024 * 1024;
 
 static uint8_t*           g_arena_base   = nullptr;
+static bool               g_disabled     = false;   // VCC_NO_JIT, as the other backends
 static size_t             g_arena_used   = 0;
 static CpuAddrs           g_addrs        {};
 static InlineableHandlers g_inlines      {};
@@ -65,6 +67,7 @@ void Init(const CpuAddrs& addrs, const InlineableHandlers& handlers)
 {
     g_addrs = addrs;
     g_inlines = handlers;
+    g_disabled = std::getenv("VCC_NO_JIT") != nullptr;
 
     if (g_arena_base == nullptr)
     {
@@ -1000,7 +1003,7 @@ ThunkRunner GetThunkRunner()
 
 NativeEntry EmitBlock(const CachedBlock& slot)
 {
-    if (g_arena_base == nullptr || g_addrs.pc == nullptr)
+    if (g_disabled || g_arena_base == nullptr || g_addrs.pc == nullptr)
         return nullptr;
 
     // Superblocks: the recorder may place conditional branches
