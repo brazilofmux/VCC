@@ -478,9 +478,8 @@ static constexpr size_t kCallSeqBytes = 5 + 5 + 3;
 // PC-write skipping means inlined ops do NOT prepend a PC write, so
 // the per-instruction budget for an inlined op is just the body size.
 // For called ops the budget is kPcWriteBytes + kCallSeqBytes = 22.
-// Use 64 as a safe upper bound that covers either case plus one
-// byte of headroom.
-static constexpr size_t kMaxBytesPerInsn = 64;
+// A load also stores PC before its call, which brings it to 68.
+static constexpr size_t kMaxBytesPerInsn = 80;
 
 // Block epilogue: 1 byte ret + up to 9 bytes for the final PC flush
 // when the last instruction in the block was inlined.
@@ -582,6 +581,12 @@ static void EmitFlags8FromAl(uint8_t*& p, uint8_t flag_mask)
         EmitMovMem8Imm8(p, g_addrs.cc + 1, 0);
 }
 
+// PC after the instruction being emitted. Inlined ops leave PC in
+// cpu_state stale, but a read that reaches I/O can look at it: bits the
+// GIME does not drive come back as the opcode the CPU would fetch next.
+// So an inlined load stores it first.
+static uint16_t g_emit_pc = 0;
+
 // LDA <dp / LDB <dp. Compute effective address as dp.Reg | offset,
 // call MemRead8, store the byte to A/B, then update Z/N/V from the
 // returned byte. Cycles come from the runtime NatEmuCycles43 byte.
@@ -596,6 +601,7 @@ static void EmitInlineLd8Dp(uint8_t*& p, const DecodedInst& insn,
     if (offset != 0)
         EmitOrAlImm8(p, offset);
     EmitPushEax(p);
+    EmitMovMem16Imm16(p, g_addrs.pc, g_emit_pc);
     EmitCallRel32(p, (const void*)g_addrs.mem_read8);
     EmitAddEsp4(p);
 
@@ -613,6 +619,7 @@ static void EmitInlineLd8Ext(uint8_t*& p, const DecodedInst& insn,
     const uint16_t addr = insn.operand;
 
     EmitPushImm32(p, addr);
+    EmitMovMem16Imm16(p, g_addrs.pc, g_emit_pc);
     EmitCallRel32(p, (const void*)g_addrs.mem_read8);
     EmitAddEsp4(p);
 
@@ -1053,6 +1060,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
     {
         const DecodedInst& insn = slot.insns[i];
         local_pc = (uint16_t)(local_pc + insn.length);
+        g_emit_pc = local_pc;
 
         if (TryEmitInline(p, insn, live_writes[i]))
         {

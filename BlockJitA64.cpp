@@ -238,7 +238,7 @@ static constexpr size_t kPrologueBytes = (3 + 4 + 4) * 4;
 // two-byte RAM fast path with its slow-path fallback, and the manual
 // flag math - about 60 instructions. 80 is a safe ceiling; the called
 // path is still 8.
-static constexpr size_t kMaxBytesPerInsn = 80 * 4;
+static constexpr size_t kMaxBytesPerInsn = 84 * 4;
 // Epilogue: 2 ldp + ret, plus a final PC flush (movz+strh) when the
 // block ends on an inlined op.
 static constexpr size_t kEpilogueBytes = (2 + 1 + 2) * 4;
@@ -446,12 +446,24 @@ static void EmitWatchBit(emit_t& e, a64_reg_t addr_reg)
     emit_ubfx_w32(&e, A64_W2, A64_W2, 0, 1);
 }
 
+// PC after the instruction being emitted. Inlined ops leave PC in
+// cpu_state stale, but a read that reaches I/O can look at it: bits the
+// GIME does not drive come back as the opcode the CPU would fetch next.
+// So the calls into MemRead8/16 store it first; RAM fast paths skip it.
+static uint16_t g_emit_pc = 0;
+static void EmitSyncReadState(emit_t& e)
+{
+    emit_movz_w32(&e, A64_W16, g_emit_pc, 0);
+    emit_strh_imm(&e, A64_W16, A64_W19, g_off_pc);
+    emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
+}
+
 // W0 = MemRead8(W0). Fast: bank load + ldrb. Slow: helper call.
 static void EmitMemRead8FP(emit_t& e)
 {
     if (!g_fastmem)
     {
-        emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
+        EmitSyncReadState(e);
         emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_read8);
         emit_blr(&e, A64_W16);
         return;
@@ -464,7 +476,7 @@ static void EmitMemRead8FP(emit_t& e)
     emit_ldrb_reg_uxtw(&e, A64_W0, A64_W10, A64_W2);
     const uint32_t to_done = HoleB(e);
     PatchCbzX(e, to_slow, A64_W10);
-    emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
+    EmitSyncReadState(e);
     emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_read8);
     emit_blr(&e, A64_W16);
     PatchB(e, to_done);
@@ -508,7 +520,7 @@ static void EmitMemRead16FP(emit_t& e)
 {
     if (!g_fastmem)
     {
-        emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
+        EmitSyncReadState(e);
         emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_read16);
         emit_blr(&e, A64_W16);
         EmitAndImm(e, A64_W0, A64_W0, 0xFFFF);
@@ -532,7 +544,7 @@ static void EmitMemRead16FP(emit_t& e)
     const uint32_t to_done = HoleB(e);
     PatchCbzX(e, to_slow[0], A64_W11);
     PatchCbzX(e, to_slow[1], A64_W10);
-    emit_str_w32_imm(&e, A64_W21, A64_W19, g_off_cyc);
+    EmitSyncReadState(e);
     emit_mov_x64_imm64(&e, A64_W16, (uint64_t)(uintptr_t)g_addrs.mem_read16);
     emit_blr(&e, A64_W16);
     EmitAndImm(e, A64_W0, A64_W0, 0xFFFF);
@@ -2343,6 +2355,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
     {
         const DecodedInst& insn = slot.insns[i];
         local_pc = (uint16_t)(local_pc + insn.length);
+        g_emit_pc = local_pc;
 
         // Branch terminators inline as the last instruction only: the
         // baked fall-through/taken PCs assume the block ends here.

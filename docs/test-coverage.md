@@ -34,6 +34,7 @@ ourselves is worth more.
 | Timer | ● | `gimetimer`, `ct3` | CT3, upstream |
 | Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
 | Other memory sizes | — | | |
+| Reading registers the GIME does not drive | ◐ | `gimeread`, 2M only | Craig's #661, from MMU1 |
 | Text, 32, 40 and 80 columns | ◐ | `smoke` reads characters, not pixels | |
 | CoCo 2 graphics modes | ○ | PMODE 4 | |
 | CoCo 3 graphics modes | ◐ | those `ct3` uses | CT3 |
