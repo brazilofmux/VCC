@@ -635,6 +635,60 @@ more; frameskipped speed is unchanged. The same on Windows at 38686be, with IRQ
 counts 874 / 29,921. There NitrOS-9 is 6 to 11% slower drawing every
 frame.
 
+## Frame and sync timing (CT3, 2026-12-10)
+
+Craig Allsop's CT3 paints over a checkerboard, timed from the PIA syncs, the
+GIME interrupts and the GIME timer. All 25 screens are exact on a real CoCo 3
+and in upstream. Here none were. Now all are, on both CPUs and in every tier.
+tests/ct3.sh scores them, given his disk (it is not in this repository).
+
+What was wrong, each now a heap event where upstream has it:
+
+- A frame is 263 lines of exactly 57 cycles. It was 262 of 56.9998.
+- Field sync falls 157 to 227 clocks into a line, depending on the mode, and
+  rises four lines later. It was at the start of a line.
+- The GIME vertical interrupt comes after the last line of the picture, not
+  with field sync.
+- Hsync falls at the start of a line and rises 80 clocks later. Both edges
+  used to come together at the end.
+- The GIME timer loads its value plus two, as the 1986 GIME does, and counts
+  lines 16 clocks before they end. Writing only the low byte never starts it.
+- An event on a cycle boundary is seen a cycle later, not at once.
+
+Two ways a block could run past an interrupt also went. Vertical events are
+now scheduled well ahead, so the last block of a frame knows of them. And an
+instruction that cuts the slice ends its block: CT3's 3.8 enables the GIME
+horizontal interrupt and disables it again in one 6309 block, and the
+interrupt in between was lost. Native thunks rely on the recorder for this,
+so a store that reaches $FF90 only on a later pass can still run on.
+
+Field sync only holds blocks back while it interrupts. Otherwise a PIA access
+settles it, like hsync. That includes a read of $FF02 in the cycles after the
+edge, which clears the flag and the interrupt with it, as on the hardware.
+BASIC's keyboard scan does so now and then, so IRQ counts are lower by
+exactly that many: 860 for 900 frames of BASIC (15 wiped), 29,915 for 30,000
+of NitrOS-9 (2 wiped), in every tier.
+
+Speed against the previous main: NitrOS-9 +33% and the sieve +8% at frameskip
+250, because unwatched hsync edges are now fired in bulk. Drawing every frame
+is about 1.5% slower.
+
+## Floppy NMI and the real frame rate (2026-12-10)
+
+The floppy controller ends a transfer with an NMI, and the loop copying the
+bytes has no other way out. A block only looked for interrupts at its end, so
+the loop could store a 257th byte first. NitrOS-9's boot_1773 reads into its
+stack frame, where that byte is its own return address: no NitrOS-9 floppy
+booted, on either CPU. It went unseen because we always booted the hard disk.
+Now a block ends when an interrupt becomes deliverable, and after any read of
+a cartridge port, which is what native blocks go by: they are recorded on a
+read that raises nothing. tests/fdcnmi.sh checks it without needing a disk.
+
+Frames are paced at 59.69 a second, 14.31818 MHz / (912 * 263), not 60.
+Squeezing 263 lines into a sixtieth made every nanosecond on the event heap
+0.6% short against the sound samples, and sound that much sharp. The 735
+samples a frame in the sound and tape code are only batch sizes.
+
 ## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI
 
 Thirty-six commits: a VS Code debug server (DAP), the CoCo PSG

@@ -571,6 +571,10 @@ int MC6809Exec(int CycleFor)
 				{
 					unsigned char op = MemFetch8(pc.Reg++);
 					HandlerTable[op]();
+					// The slice ends here, perhaps for an interrupt
+					// the rest of the block would run past.
+					if (gCutRequested || InterruptDeliverable())
+						break;
 				}
 
 				if (JS_Ramp_Clock < 0xFFFF)

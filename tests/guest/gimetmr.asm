@@ -1,11 +1,11 @@
 * GIME timer semantics probe. Polls the timer latch in $FF92 (reading
 * returns and clears it) with interrupts masked, so each poll pass is a
 * fixed 18 cycles and the printed counts measure intervals exactly.
-*   A: MSB write restarts: 600-line period, 4 intervals
-*   B: LSB-only write must NOT restart: first interval still ~600,
-*      then the new 767-line period
-*   C: value 0 stops the timer; a later LSB-only nonzero write fires
-*      at once (count ~0), then a 65-line period
+*   A: MSB write restarts: 600 (+2) line period, 4 intervals
+*   B: LSB-only write must NOT restart: first interval still ~602,
+*      then the new 767 (+2) line period
+*   C: value 0 stops the timer, and an LSB-only nonzero write does not
+*      start it again; an MSB write does, with a 64 (+2) line period
 OUTCH   equ     $A002           ; [vector] print char in A
 OUTNUM  equ     $BDCC           ; Color BASIC: print D as unsigned decimal
 
@@ -40,9 +40,16 @@ cwait   leax    -1,x
         anda    #$20
         sta     zflag           ; expect 0
         lda     #$40
-        sta     $FF95           ; LSB only: 64, countdown overdue
+        sta     $FF95           ; LSB only: 64, still stopped
+cwait2  leax    -1,x
+        bne     cwait2
+        lda     $FF92
+        anda    #$20
+        ora     zflag
+        sta     zflag
+        clr     $FF94           ; MSB: restart with 64
         lda     #2
-        lbsr    measn           ; expect ~0, then a 65-line interval
+        lbsr    measn
         puls    cc              ; timing done - now print
         lda     #'A
         lbsr    putc

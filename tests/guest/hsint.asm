@@ -1,5 +1,5 @@
 * GIME horizontal interrupt. Counts HSYNC FIRQs over ten frames and
-* prints the total (262 lines each, so 2620, give or take one at either
+* prints the total (263 lines each, so 2630, give or take one at either
 * end), then draws with them forever: SYNC wakes a fixed time after the
 * interrupt, so a red band in the border marks where it fired. Entered
 * at start+3 the band is in palette 0, the 40 column background; at

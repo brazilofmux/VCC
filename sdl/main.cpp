@@ -418,7 +418,7 @@ int main(int argc, char** argv)
 		SetAudioRate(kAudioRate);
 
 	using clock = std::chrono::steady_clock;
-	constexpr auto kFramePeriod = std::chrono::nanoseconds(1000000000ull / 60);
+	constexpr auto kFramePeriod = std::chrono::nanoseconds((long long)(NANOSECOND / FRAMERATE));
 	auto deadline = clock::now() + kFramePeriod;
 
 	bool running = true;
@@ -624,7 +624,7 @@ int main(int argc, char** argv)
 			fps_frames = 0;
 		}
 
-		// 60 fps pacing; turbo runs flat out.
+		// Pace to the CoCo's frame rate; turbo runs flat out.
 		if (!turbo)
 		{
 			if (now < deadline)

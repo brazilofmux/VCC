@@ -111,6 +111,20 @@ public:
         return fired;
     }
 
+    // Fire one event, as FireExpired would, if its deadline has passed.
+    void FireIfDue(int id, double now)
+    {
+        ScheduledEvent& e = events_[id];
+        if (!e.enabled || e.deadline > now)
+            return;
+        e.handler();
+        if (e.rearm_delta > 0)
+            e.deadline += e.rearm_delta;
+        else
+            e.enabled = false;
+        SortEvents();
+    }
+
     // Subtract elapsed nanos from all deadlines. Call at end of each
     // scanline to keep deadline values from growing without bound.
     void AdvanceTime(double elapsed)

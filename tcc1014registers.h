@@ -29,6 +29,8 @@ void GimeAssertVertInterupt();
 void GimeAssertTimerInterupt();
 bool GimeHsyncIrqArmed();
 int GimeHsyncIrqClock();
+bool GimeVsyncIrqArmed();
+int GimeFieldSyncClock();
 void GimeAssertCartInterupt();
 unsigned char sam_read(unsigned char);
 void sam_write(unsigned char);

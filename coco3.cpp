@@ -64,11 +64,12 @@ constexpr auto RENDERS_PER_BLINK_TOGGLE = 16u;
 	static double SoundInterupt=0;
 	static double NanosToSoundSample=SoundInterupt;
 	static double NanosToAudioSample = SoundInterupt;
-	static double CyclesPerSecord=(COLORBURST/4)*(TARGETFRAMERATE/FRAMESPERSECORD);
-	static double LinesPerSecond= TARGETFRAMERATE * LINESPERSCREEN;
-	static double NanosPerLine = NANOSECOND / LinesPerSecond;
-	static double HSYNCWidthInNanos = 5000;
-	static double CyclesPerLine = CyclesPerSecord / LinesPerSecond;
+	// A line is exactly 57 slow CPU cycles, 912 GIME clocks. Sound is
+	// sampled in these nanoseconds, so they have to be real ones or its
+	// pitch is off; the host paces frames to match (FRAMERATE).
+	static const double NanosPerLine = NANOSECOND * CLOCKSPERLINE / GIMECLOCK;
+	static const double CyclesPerLine = 57;
+	static const double NanosPerClock = NanosPerLine / CLOCKSPERLINE;
 	// Nanos->cycles conversion factor for the CPUCycle slice loop. Only
 	// SetClockSpeed changes any input, so it refreshes this cache; the
 	// slice loop then pays one multiply instead of two multiplies and a
@@ -82,7 +83,6 @@ constexpr auto RENDERS_PER_BLINK_TOGGLE = 16u;
 static int MasterTimer=0; 
 static unsigned int TimerClockRate=0;
 static int TimerCycleCount=0;
-static double MasterTickCounter = 0;
 static unsigned int UnxlatedTickCounter = 0;
 static double NanosThisLine=0;
 static unsigned char BlinkPhase=1;
@@ -91,14 +91,10 @@ static unsigned char CassBuffer[8192];
 static unsigned int AudioIndex = 0;
 static unsigned int CassIndex = 0;
 static unsigned int CassBufferSize = 0;
-double NanosToInterrupt=0;
-static int IntEnable=0;
 static int SndEnable=1;
 static int OverClock=1;
 static unsigned char SoundOutputMode=0;	//Default to Speaker 1= Cassette
 static double emulatedCycles;
-double TimeToHSYNCLow = 0;
-double TimeToHSYNCHigh = 0;
 static unsigned char LastMotorState;
 
 static int AudioFreeBlockCount;
@@ -115,9 +111,10 @@ static EventHeap eventHeap;
 static int evtTimerInterrupt = -1;
 static int evtAudioSample = -1;
 static int evtGimeHsync = -1;
+static int evtFieldSync = -1;
+static int evtGimeVsync = -1;
+static bool gFieldSyncLow = false;
 
-// GIME timer state beyond the event itself (see SetMasterTickCounter).
-static bool gTimerOverdue = true;
 // True only while CPUExec runs inside CPUCycle, i.e. while the CPU's live
 // cycle count is meaningful relative to the current slice.
 static bool gInCpuSlice = false;
@@ -125,24 +122,13 @@ static bool gInCpuSlice = false;
 // it is negative, meaning the CPU started this slice that many cycles
 // ahead of event-heap time.
 static double gSliceDriftIn = 0;
-static void ScheduleTimerFromNow(double nanos);
+static double TimerPeriodNanos();
 
 static void OnTimerInterrupt()
 {
-	if (!IntEnable)
-	{
-		// The countdown ran out while the timer value is zero. Upstream's
-		// countdown just goes negative and waits; remember that, and turn
-		// this firing into a one-shot (FireExpired disables a zero-rearm
-		// event after the handler - SetEnabled here would re-sort the heap
-		// mid-iteration).
-		gTimerOverdue = true;
-		eventHeap.SetRearmDelta(evtTimerInterrupt, 0);
-		return;
-	}
 	GimeAssertTimerInterupt();
-	// Reload: FireExpired adds the rearm delta, which SetMasterTickCounter
-	// keeps equal to the current period.
+	// Reload with the value as it is now. Zero stops the timer.
+	eventHeap.SetRearmDelta(evtTimerInterrupt, TimerPeriodNanos());
 }
 
 static void OnAudioSample()
@@ -185,22 +171,23 @@ bool PakTickDemandActive();
 //    any guest access to PIA0, the GIME control registers, or a
 //    cartridge port calls CoCoLineObserve(), which fires the HSYNC edge
 //    triples owed up to the current cycle before the access proceeds.
-//  - A mid-burst state change that creates a per-line obligation (the
-//    guest arms the hsync IRQ, or a cartridge starts wanting ticks)
-//    calls CoCoLineObserveAndCut(): owed edges fire, a per-line heap
-//    event takes over edge delivery for the burst's remaining lines,
-//    and the CPU slice is cut so the event heap deadline is honored
-//    immediately (the unexecuted cycles hand back to CPUCycle's loop).
-//  - Any lines still owed when the burst call returns get their edges
-//    fired then, in the same order the per-line path would have used.
+//  - While the PIA hsync IRQ is armed or a cartridge wants ticks, the
+//    edges are heap events instead. A mid-burst change that could start
+//    that calls CoCoLineObserveAndCut(): owed edges fire and the CPU slice
+//    ends with the instruction, so that CPUCycle's loop can arm the event
+//    and run the rest of the slice up to it.
+//  - Any edges still owed when the burst call returns fire then.
+// Hsync falls at the start of a line and rises 80 clocks later. Edges are
+// numbered from the start of the burst: even ones fall, odd ones rise.
 static struct
 {
 	bool   active = false;
 	int    linesTotal = 0;
-	int    linesFired = 0;
+	int    edgesFired = 0;     // carries over: a block can run past the end
 	double nanosDone = 0;      // completed CPU slices within the burst
-	bool   eventArmed = false; // per-line heap event took over edges
+	bool   eventArmed = false; // heap event took over the edges
 } gBurst;
+static int gFrameLines = 0;		// lines run since the frame began
 static int evtBurstLine = -1;
 
 static int CPULiveCycles()
@@ -212,25 +199,61 @@ static void CPUCutSlice()
 	if (EmuState.CpuType == 1) HD6309CutSlice(); else MC6809CutSlice();
 }
 
-// One line's worth of hsync edges, exactly as the per-line path fires
-// them at end of line: falling edge, cartridge tick, rising edge.
-static void FireLineEdges()
+static double EdgeNanos(int edge)
 {
-	HSYNC(0);
-	PakTimer();
-	HSYNC(1);
-	UpdateAudio();
+	static const double hsyncNanos = 80 * NanosPerClock;
+	return (edge >> 1) * NanosPerLine + ((edge & 1) ? hsyncNanos : 0.0);
 }
+
+static void FireNextEdge()
+{
+	if (gBurst.edgesFired++ & 1)
+		HSYNC(1);
+	else
+	{
+		HSYNC(0);
+		PakTimer();
+		UpdateAudio();
+	}
+}
+
+// Fire every edge numbered below `end`.
+static void FireEdgesBefore(int end)
+{
+	if ((gBurst.edgesFired & 1) && gBurst.edgesFired < end)
+		FireNextEdge();
+	// Whole lines. Repeating an edge only sets the same PIA flag, unless
+	// someone is counting them.
+	bool needed = true;
+	for (; gBurst.edgesFired + 1 < end; gBurst.edgesFired += 2)
+	{
+		if (needed)
+		{
+			HSYNC(0);
+			PakTimer();
+			HSYNC(1);
+			needed = PakTickDemandActive() || EmuState.Debugger.IsTracing();
+		}
+		UpdateAudio();
+	}
+	if (gBurst.edgesFired < end)
+		FireNextEdge();
+}
+
+static bool EdgesWantedOnTime();
 
 static void OnBurstLine()
 {
-	if (gBurst.active && gBurst.linesFired < gBurst.linesTotal)
+	const int edge = gBurst.edgesFired;
+	FireNextEdge();
+	if (EdgesWantedOnTime())
+		eventHeap.SetRearmDelta(evtBurstLine, EdgeNanos(edge + 1) - EdgeNanos(edge));
+	else
 	{
-		FireLineEdges();
-		++gBurst.linesFired;
+		// Nobody needs them on time any more: back to firing on demand.
+		eventHeap.SetRearmDelta(evtBurstLine, 0);
+		gBurst.eventArmed = false;
 	}
-	if (!gBurst.active || gBurst.linesFired >= gBurst.linesTotal)
-		eventHeap.SetEnabled(evtBurstLine, false);
 }
 
 // True between slices if guest time is partway through a CPU cycle: slices
@@ -241,8 +264,9 @@ bool CoCoPartialCycle()
 }
 
 // Cycles a block may run past the end of the slice about to start, at most
-// `most`: up to the next GIME horizontal or timer interrupt, which must not
-// arrive late. Other events only need the time to come out right on average.
+// `most`: up to the next interrupt or sync edge, which must not arrive
+// late. Other events only need the time to come out right on average, and
+// a field sync that interrupts nobody is settled by CoCoLineObserve.
 static int gSliceSlack = 0;
 int CoCoSliceSlack(int most)
 {
@@ -251,8 +275,12 @@ int CoCoSliceSlack(int most)
 static void SetSliceSlack(double sliceNanos)
 {
 	double room = 1e9;
-	for (int id : { evtGimeHsync, evtTimerInterrupt })
+	for (int id : { evtGimeHsync, evtTimerInterrupt, evtFieldSync, evtGimeVsync, evtBurstLine })
 	{
+		if ((id == evtFieldSync && !PiaFieldSyncIrqArmed(gFieldSyncLow ? 1 : 0)) ||
+		    (id == evtGimeVsync && !GimeVsyncIrqArmed()) ||
+		    (id == evtBurstLine && !PiaHsyncIrqArmed()))
+			continue;
 		const ScheduledEvent& e = eventHeap.GetEvent(id);
 		if (e.enabled && e.deadline - sliceNanos < room)
 			room = e.deadline - sliceNanos;
@@ -286,7 +314,7 @@ static double gGimeHsyncEdge = 0;	// edge the pending deadline was set for
 
 static double GimeHsyncEdgeNanos()
 {
-	return GimeHsyncIrqClock() * NanosPerLine / 912.0;
+	return GimeHsyncIrqClock() * NanosPerClock;
 }
 
 static void OnGimeHsync()
@@ -329,67 +357,64 @@ void CoCoGimeHsyncArm()
 		CPUCutSlice();
 }
 
-#if USE_GIME_LINELOG
+// Nanoseconds into the CPU slice of the guest access now executing. The live
+// cycle count excludes the running instruction, whose access is on its last
+// cycle: 4 cycles in for an extended LDA or STA, at most one less for the
+// direct and short indexed forms.
+static double AccessNanos()
+{
+	constexpr int accessOffset = 4;
+	return gInCpuSlice ? SliceLiveNanos() + accessOffset / CyclesPerNano : 0.0;
+}
+
 // Clocks (14.318 MHz, one per 640-mode pixel) from the hsync fall to the
-// guest store now executing. The live cycle count excludes the running
-// instruction, whose write is on its last cycle: 4 cycles in for an
-// extended STA, at most one less for the direct and short indexed forms.
+// guest access now executing.
 double CoCoRasterClock()
 {
-	constexpr int storeOffset = 4;
-	double nanos = gRasterNanos;
-	if (gInCpuSlice)
-		nanos += SliceLiveNanos() + storeOffset / CyclesPerNano;
-	return nanos * 912.0 / NanosPerLine;
+	return (gRasterNanos + AccessNanos()) / NanosPerClock;
 }
-#endif
 
+// Bring the sync state up to date before a guest access to it.
 void CoCoLineObserve()
 {
+	if (gInCpuSlice)
+	{
+		eventHeap.FireIfDue(evtFieldSync, AccessNanos());
+		eventHeap.FireIfDue(evtGimeVsync, AccessNanos());
+	}
 	if (!gBurst.active || gBurst.eventArmed)
 		return;
-	int owed = (int)(BurstLiveNanos() / NanosPerLine);
-	if (owed > gBurst.linesTotal)
-		owed = gBurst.linesTotal;
-	while (gBurst.linesFired < owed)
+	const double now = gBurst.nanosDone + AccessNanos();
+	if (EdgeNanos(gBurst.edgesFired) <= now)
 	{
-		FireLineEdges();
-		++gBurst.linesFired;
+		const int line = (int)(now / NanosPerLine);
+		FireEdgesBefore(2 * line + (EdgeNanos(2 * line + 1) <= now ? 2 : 1));
 	}
+}
+
+// Hand the edges to the heap event, from the next one on.
+static void ArmEdgeEvent()
+{
+	const double live = gInCpuSlice ? SliceLiveNanos() : 0.0;
+	const double wait = EdgeNanos(gBurst.edgesFired) - gBurst.nanosDone - live;
+	eventHeap.SetDeadline(evtBurstLine, live + wait);
+	eventHeap.SetEnabled(evtBurstLine, true);
+	gBurst.eventArmed = true;
+}
+
+// Cartridge ticks only need to come once a line, and the end of a burst of
+// one line sees to that.
+static bool EdgesWantedOnTime()
+{
+	return PiaHsyncIrqArmed() || (PakTickDemandActive() && gBurst.linesTotal > 1);
 }
 
 void CoCoLineObserveAndCut()
 {
-	if (!gBurst.active || gBurst.eventArmed)
+	if (!gBurst.active)
 		return;
 	CoCoLineObserve();
-	// Hand the burst's remaining lines to a per-line heap event, phase
-	// aligned to the next line boundary, and end the CPU slice so the
-	// event heap deadline takes effect now rather than at burst end.
-	if (gBurst.linesFired < gBurst.linesTotal)
-	{
-		const double live = BurstLiveNanos();
-		double phase = NanosPerLine - fmod(live, NanosPerLine);
-		eventHeap.SetRearmDelta(evtBurstLine, NanosPerLine);
-		eventHeap.SetDeadline(evtBurstLine, phase);
-		eventHeap.SetEnabled(evtBurstLine, true);
-		gBurst.eventArmed = true;
-	}
 	CPUCutSlice();
-}
-
-// Arm the GIME timer to fire `nanos` from now. Heap deadlines count from
-// the start of the running CPU slice, so a mid-slice register write adds
-// the time already spent in it (without that, a restart inside a long
-// burst lands early by up to most of a frame), then cuts the slice so a
-// deadline that falls inside it is honored on time instead of at its end.
-static void ScheduleTimerFromNow(double nanos)
-{
-	const double elapsed = gInCpuSlice ? SliceLiveNanos() : 0.0;
-	eventHeap.SetDeadline(evtTimerInterrupt, elapsed + nanos);
-	eventHeap.SetEnabled(evtTimerInterrupt, true);
-	if (gInCpuSlice)
-		CPUCutSlice();
 }
 
 static bool CanBurstLines()
@@ -403,22 +428,67 @@ static bool CanBurstLines()
 static void BurstLines(int count)
 {
 	gBurst.active = true;
-	gBurst.linesTotal = count;
-	gBurst.linesFired = 0;
 	gBurst.nanosDone = 0;
 	gBurst.eventArmed = false;
 	gRasterNanos = 0;
+	if (gBurst.edgesFired == 0)
+		FireNextEdge();
 	SyncGimeHsync();
 	CPUCycle(NanosPerLine * count);
 	gBurst.active = false;
 	if (gBurst.eventArmed)
 		eventHeap.SetEnabled(evtBurstLine, false);
-	// Edges still owed (bulk case: all of them) fire here, in order.
-	while (gBurst.linesFired < gBurst.linesTotal)
-	{
-		FireLineEdges();
-		++gBurst.linesFired;
-	}
+	FireEdgesBefore(2 * count);
+	gBurst.edgesFired -= 2 * count;
+	gFrameLines += count;
+}
+
+GimeGpu gGimeGpu;
+
+// The PIA's field sync falls partway through the first line of a frame and
+// rises four lines later. The GIME's vertical interrupt has the same place
+// in the line after the picture. Where that is depends on the mode, so each
+// event is aimed as its line starts. Until then it waits at the earliest it
+// can be, so that no block runs past it (SetSliceSlack).
+static constexpr int kEarliestFieldSync = 157;
+static double gFieldSyncNanos = 0;		// position in the line, as last aimed
+static bool gGimeVsyncAimed = false;
+
+static void OnFieldSync()
+{
+	gFieldSyncLow = !gFieldSyncLow;
+	VSYNC(gFieldSyncLow ? 0 : 1);
+	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? 4 * NanosPerLine :
+		(LINESPERSCREEN - 4) * NanosPerLine + kEarliestFieldSync * NanosPerClock - gFieldSyncNanos);
+}
+
+static void OnGimeVsync()
+{
+	if (gGimeVsyncAimed)
+		GimeAssertVertInterupt();
+}
+
+static void ScheduleAt(int id, double nanos)
+{
+	eventHeap.SetDeadline(id, nanos);
+	eventHeap.SetEnabled(id, true);
+}
+
+static void AimFieldSync()
+{
+	gFieldSyncLow = false;
+	gFieldSyncNanos = GimeFieldSyncClock() * NanosPerClock;
+	ScheduleAt(evtFieldSync, gFieldSyncNanos);
+
+	const int line = 7 + gGimeGpu.TopOffScreen + gGimeGpu.TopBoarder + gGimeGpu.LinesperScreen;
+	gGimeVsyncAimed = false;
+	ScheduleAt(evtGimeVsync, line * NanosPerLine + kEarliestFieldSync * NanosPerClock);
+}
+
+static void AimGimeVsync()
+{
+	gGimeVsyncAimed = true;
+	ScheduleAt(evtGimeVsync, GimeFieldSyncClock() * NanosPerClock);
 }
 
 void UpdateAudio()
@@ -507,8 +577,6 @@ static void RunBlankLines(SystemState* st, int count)
 		HLINE();
 }
 
-GimeGpu gGimeGpu;
-
 // Run one line and draw it.
 static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*))
 {
@@ -574,17 +642,11 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		BlinkPhase = 0;
 	}
 
-	// VSYNC goes Low
-	VSYNC(0);
-
-	// Four lines of blank during VSYNC low
-	RunBlankLines(RFState, 4);
-
-	// VSYNC goes High
-	VSYNC(1);
-
-	// Three lines of blank after VSYNC goes high
-	RunBlankLines(RFState, 3);
+	// The frame begins with the line field sync falls in: four blank lines
+	// while it is low and three after it rises.
+	gFrameLines = 0;
+	AimFieldSync();
+	RunBlankLines(RFState, 7);
 
 	// Top Border actually begins here, but is offscreen
 	int offScreen = gGimeGpu.TopOffScreen;
@@ -635,6 +697,9 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	for (RFState->LineCounter = 0; RFState->LineCounter < gGimeGpu.LinesperScreen; RFState->LineCounter++)		
 		DrawnLine(RFState, UpdateScreen[RFState->BitDepth]);
 
+	// The GIME's vertical interrupt is here, at the end of the picture.
+	AimGimeVsync();
+
 	// Bottom Border begins here.
 	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenBottomBorder, 0);
 	if (skipDraw)
@@ -643,7 +708,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	for (RFState->LineCounter=0;RFState->LineCounter < gGimeGpu.BottomBoarder;RFState->LineCounter++)
 		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
 
-	int bottomOffScreen = gGimeGpu.BottomOffScreen;
+	int bottomOffScreen = LINESPERSCREEN - gFrameLines;
 #if USE_GIME_LINELOG
 	// The last visible row is the first of the offscreen lines.
 	if (!skipDraw && bottomOffScreen > 0)
@@ -704,7 +769,6 @@ void VSYNC(unsigned char level)
 	{
 		EmuState.Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenVSYNCLow, 0);
 		irq_fs(0);
-		GimeAssertVertInterupt();
 	}
 	else
 	{
@@ -775,40 +839,7 @@ _inline void HLINE()
 	if (EmuState.Debugger.IsHalted())
 		return; 
 
-	// When the PIA hsync interrupt is not armed, nothing software-
-	// visible depends on where within the line the HSYNC edges land,
-	// so run the whole line as ONE CPU burst and fire the edges after.
-	// This halves the CPUExec entry/exit cost, which dominates at 57
-	// emulated cycles per call. The PIA HS status flag still flips and
-	// PakTimer still ticks, in the same order as the split path.
-	if (!PiaHsyncIrqArmed())
-	{
-		// A block can run past the end of the line. As a burst of one, a
-		// PIA read out there sees the edge it is owed; without that, a
-		// loop polling for hsync never locks to the line.
-		BurstLines(1);
-		return;
-	}
-
-	UpdateAudio();
-
-	// This path drops hsync one pulse width before the line ends, so the
-	// raster is already that far along.
-	gRasterNanos = HSYNCWidthInNanos;
-	SyncGimeHsync();
-
-	// First part of the line
-	CPUCycle(NanosPerLine - HSYNCWidthInNanos);
-
-	// HSYNC going low.
-	HSYNC(0);
-	PakTimer();
-
-	// Run for a bit.
-	CPUCycle(HSYNCWidthInNanos);
-
-	// HSYNC goes high
-	HSYNC(1);
+	BurstLines(1);
 }
 
 _inline void CPUCycle(double NanosToRun)
@@ -842,6 +873,11 @@ _inline void CPUCycle(double NanosToRun)
 	while (NanosThisLine >= 1)
 	{
 		if (cycle_stats) ++stat_slices;
+		// The last slice may have ended on a write that wants hsync edges
+		// on time from here on.
+		if (gBurst.active && !gBurst.eventArmed && EdgesWantedOnTime())
+			ArmEdgeEvent();
+
 		// One deadline query per slice. In the common case (no event
 		// due this line) the slice covers the whole remaining line and
 		// no fire/rescan happens at all.
@@ -853,18 +889,21 @@ _inline void CPUCycle(double NanosToRun)
 			continue;
 		}
 
-		const bool hitsDeadline = (nextDeadline <= NanosThisLine);
+		// The margin is for events due exactly at the end of the line.
+		const bool hitsDeadline = (nextDeadline <= NanosThisLine + 0.01);
 		double nanosToConsume = hitsDeadline ? nextDeadline : NanosThisLine;
 
 		// Convert nanos to CPU cycles and execute
 		CyclesThisLine = CycleDrift + nanosToConsume * CyclesPerNano;
-		if (CyclesThisLine >= 1)
+		if (CyclesThisLine >= 0.999)
 		{
 			// The CPU sees an interrupt at the first cycle boundary after
 			// it, so a slice that ends at one takes in that whole cycle.
+			// One that falls on a boundary belongs to the next cycle.
 			SetSliceSlack(nanosToConsume);
+			// The margin keeps rounding from moving a boundary by a cycle.
 			const double whole = (hitsDeadline && gSliceSlack == 0)
-				? ceil(CyclesThisLine - 0.001) : floor(CyclesThisLine);
+				? floor(CyclesThisLine + 0.001) + 1 : floor(CyclesThisLine + 0.001);
 			if (cycle_stats) { ++stat_execs; stat_cycles += (uint64_t)whole; }
 			gSliceDriftIn = CycleDrift;
 			gInCpuSlice = true;
@@ -910,6 +949,21 @@ _inline void CPUCycle(double NanosToRun)
 	EmuState.Debugger.TraceEmulatorCycle(VCC::TraceEvent::EmulatorCycle, 20, 0, 0, 0, emulationCycles, emulationDrift);
 }
 
+// GIME timer. The counter loads the value plus two (as a 1986 GIME does,
+// like upstream) and counts scanlines just before each ends, or 4 clocks a
+// tick. In line mode the interrupt comes with the next hsync fall.
+constexpr int TIMER_OFFSET = 2;
+constexpr int TIMER_LINE_COUNT_CLOCK = 912 - 16;
+constexpr int TIMER_RESTART_DELAY = 8;
+constexpr int TIMER_FAST_DELAY = 16;
+
+static double TimerPeriodNanos()
+{
+	if (!UnxlatedTickCounter)
+		return 0;
+	return (UnxlatedTickCounter + TIMER_OFFSET) * (TimerClockRate ? 4 : 912) * NanosPerClock;
+}
+
 //
 // Restart with new timer value.
 // 
@@ -917,14 +971,33 @@ _inline void CPUCycle(double NanosToRun)
 //
 void RestartInterruptTimer(unsigned int timer)
 {
-	// A restart replaces any expired countdown; clear the flag first so
-	// the period update below doesn't also schedule an immediate fire.
-	if (timer & 0xFFF)
-		gTimerOverdue = false;
 	SetMasterTickCounter(timer);
+	if (!UnxlatedTickCounter)
+	{
+		eventHeap.SetEnabled(evtTimerInterrupt, false);
+		return;
+	}
 
-	if (IntEnable)
-		ScheduleTimerFromNow(MasterTickCounter);
+	double wait;
+	if (TimerClockRate)
+		wait = TIMER_RESTART_DELAY + TIMER_FAST_DELAY + TimerPeriodNanos() / NanosPerClock;
+	else
+	{
+		// The restart itself counts one. The rest are counted from the
+		// end of this line, or of the next if that has just gone by.
+		const double now = fmod(CoCoRasterClock(), 912);
+		double lines = UnxlatedTickCounter + TIMER_OFFSET - 1;
+		if (now + TIMER_RESTART_DELAY >= TIMER_LINE_COUNT_CLOCK)
+			++lines;
+		wait = lines * 912 - now;
+	}
+
+	// Deadlines count from the start of the running CPU slice. Cut it, so
+	// one that falls inside it is honored on time.
+	eventHeap.SetDeadline(evtTimerInterrupt, AccessNanos() + wait * NanosPerClock);
+	eventHeap.SetEnabled(evtTimerInterrupt, true);
+	if (gInCpuSlice)
+		CPUCutSlice();
 }
 
 //
@@ -945,45 +1018,18 @@ void SetTimerClockRate(unsigned char rate)
 }
 
 //
-// Setup the master time to timer interrupt based on current rate.
-//
-// timerOffset: depends on Gime version:
-//   1 = Gime'87
-//   2 = Gime'86
+// Change the timer value without restarting: the next reload uses it.
 //
 void SetMasterTickCounter(unsigned int timer)
 {
 	UnxlatedTickCounter = timer & 0xFFF;
-
-	// if non-zero, update nanos to interrupt, otherwise if zero clear event.
-	IntEnable = UnxlatedTickCounter > 0 ? 1 : 0;
-
-	// Rate = { 63613.2315, 279.265 };
-	double Rate[2]={NANOSECOND/(TARGETFRAMERATE*LINESPERSCREEN),NANOSECOND/COLORBURST};
-	// Master count contains at least one tick. EJJ 10mar25
-	const unsigned int timerOffset = 1; // 1 = Gime'87, 2 = Gime'86
-	MasterTickCounter = Rate[TimerClockRate] * (UnxlatedTickCounter + timerOffset);
-
-	// Event-heap form of upstream's countdown: the next reload uses the
-	// period current at fire time (OnTimerInterrupt reads it), and a
-	// countdown that ran out while the timer was zero fires as soon as a
-	// nonzero value arrives - even via the non-restarting LSB write.
-	eventHeap.SetRearmDelta(evtTimerInterrupt, MasterTickCounter);
-	if (IntEnable && gTimerOverdue)
-	{
-		gTimerOverdue = false;
-		ScheduleTimerFromNow(0);
-	}
+	eventHeap.SetRearmDelta(evtTimerInterrupt, TimerPeriodNanos());
 }
 
 void MiscReset()
 {
 	MasterTimer=0;
-	// Upstream never resets the countdown, so after a reset it reads as
-	// already expired: the first nonzero timer value fires immediately.
-	gTimerOverdue = true;
 	TimerClockRate=0;
-	MasterTickCounter=0;
 	UnxlatedTickCounter=0;
 //*************************
 	SoundInterupt=0;//PICOSECOND/44100;
@@ -992,7 +1038,6 @@ void MiscReset()
 	CycleDrift=0;
 	CyclesThisLine=0;
 	NanosThisLine=0;
-	IntEnable=0;
 	AudioIndex=0;
 	ResetAudio();
 
@@ -1002,6 +1047,8 @@ void MiscReset()
 	evtAudioSample = eventHeap.Schedule("AudioSample", 0, 0, OnAudioSample, false);
 	evtBurstLine = eventHeap.Schedule("BurstLine", 0, 0, OnBurstLine, false);
 	evtGimeHsync = eventHeap.Schedule("GIMEHsync", 0, 0, OnGimeHsync, false);
+	evtFieldSync = eventHeap.Schedule("FieldSync", 0, 0, OnFieldSync, false);
+	evtGimeVsync = eventHeap.Schedule("GIMEVsync", 0, 0, OnGimeVsync, false);
 	return;
 }
 

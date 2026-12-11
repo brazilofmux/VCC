@@ -1,0 +1,84 @@
+# Test coverage map
+
+What the machine is made of, and what checks each part. It is a map, not a
+plan: it lists no cases. A part nobody checks stays here with an empty row.
+
+**Test** means a script in `tests/` that fails when the part breaks.
+**By hand** means someone has checked it, but nothing would notice if it broke
+later. **Judge** is what says the answer is right. One we did not write
+ourselves is worth more.
+
+| Mark | Meaning |
+|---|---|
+| ● | a test covers the main uses |
+| ◐ | a test covers some of it, or only in passing |
+| ○ | by hand only |
+| — | nothing known |
+
+## Processor
+
+| Part | | Checked by | Judge |
+|---|---|---|---|
+| 6809 and 6309 instructions | ◐ | everything that boots; JIT against interpreter (`VCC_VERIFY_PURE`, run by hand) | itself |
+| 6309-only instructions, native mode | ◐ | NitrOS-9/6309 in `smoke` | NitrOS-9 |
+| Interrupts, SYNC, CWAI | ● | `cwai`, `hsint`, `ct3`; `synctst` and `oneint` by hand | Craig's CT3 |
+| NMI | ● | `fdcnmi` | the 6809 manual |
+| Illegal opcode and divide traps | — | | |
+| Double speed | ◐ | NitrOS-9 runs in it; its timing is unchecked | |
+
+## GIME, SAM and PIAs
+
+| Part | | Checked by | Judge |
+|---|---|---|---|
+| Frame, sync and interrupt timing | ● | `ct3`, `hsint` | CT3 |
+| Timer | ● | `gimetimer`, `ct3` | CT3, upstream |
+| Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
+| Other memory sizes | — | | |
+| Text, 32, 40 and 80 columns | ◐ | `smoke` reads characters, not pixels | |
+| CoCo 2 graphics modes | ○ | PMODE 4 | |
+| CoCo 3 graphics modes | ◐ | those `ct3` uses | CT3 |
+| Palette and border changes mid-line | ● | `raster`, `hsint`, `ct3` | CT3, upstream |
+| Mode changes mid-frame | ○ | Craig's SPLIT, known wrong here and upstream | a real CoCo 3 |
+| Scrolling, artifact colors, composite | — | | |
+
+## Input and sound
+
+| Part | | Checked by | Judge |
+|---|---|---|---|
+| Keyboard | ◐ | every test types | |
+| Joystick, mouse | ○ | in the GUI on Windows; JOYSTK on the Mac | |
+| Sound: pitch and edges | ○ | tone.asm on Windows | upstream |
+| Sound: dropouts | — | | |
+| Cassette | — | | |
+
+## Storage and cartridges
+
+| Part | | Checked by | Judge |
+|---|---|---|---|
+| Floppy read | ● | `fdcnmi`; BASIC loads in the guest tests | |
+| Floppy write | ○ | BASIC and NitrOS-9 files compared on the Mac side | the bytes |
+| Floppy format | — | | |
+| NitrOS-9 boot from floppy | ○ | 6809 and 6309 install disks | official disks |
+| Hard disk (VHD) | ● | `smoke`, `journal`, `drivewire` | NitrOS-9 |
+| DriveWire | ● | `becker`, `drivewire` | pyDriveWire |
+| Multi-Pak | ◐ | loaded by `smoke`; slot switching unchecked | |
+| CoCo SDC | ○ | mounting only, on Windows; has its own host test in `sdc/test` | |
+| ROM packs, Orchestra-90, Game Master | — | Windows only, except plain ROMs | |
+| PSG, SSC, XSID | — | Windows only; PSG has its own programs in `psg/test` | |
+| SuperIDE, RAM disk, serial (acia) | — | Windows only | |
+
+`smoke` starts NitrOS-9 from a floppy that holds only the boot track; the
+system loads from the hard disk. It does not cover booting from floppy.
+
+## Programs and platforms
+
+| Part | | Checked by | Judge |
+|---|---|---|---|
+| Games and demos | — | Craig keeps a pass list upstream | Craig's list |
+| Debugger | ○ | the debug server on Windows | |
+| Settings | — | | |
+| Mac arm64 JIT, interpreter | ● | the whole suite | |
+| x64 JIT | ● | Windows: `smoke`, `becker`, `journal`; the rest by hand | |
+| x86-32 JIT | ○ | the Windows GUI build only | |
+| Linux | — | | |
+| On every push | — | GitHub builds, and runs no tests | |

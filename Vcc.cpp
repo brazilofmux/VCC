@@ -1308,7 +1308,7 @@ unsigned __stdcall EmuLoop(HANDLE hEvent)
 		// throttle off it shows how fast the emulator is ACTUALLY running,
 		// which is the only useful JIT benchmark number under Windows's
 		// throttle (see the JIT-benchmark-gotcha note in project memory).
-		double effective_mhz = ((double)FPS / (double)TARGETFRAMERATE) * EmuState.CPUCurrentSpeed;
+		double effective_mhz = ((double)FPS / FRAMERATE) * EmuState.CPUCurrentSpeed;
 		size_t speed_len = strlen(tspeed);
 		snprintf(tspeed + speed_len, sizeof(tspeed) - speed_len,
 			"[act %.1f]", effective_mhz);

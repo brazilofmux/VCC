@@ -70,6 +70,11 @@ bool GimeHsyncIrqArmed()
 	return ((GimeRegisters[0x92] | GimeRegisters[0x93]) & GIME_INTR_HSYNC) != 0;
 }
 
+bool GimeVsyncIrqArmed()
+{
+	return ((GimeRegisters[0x92] | GimeRegisters[0x93]) & GIME_INTR_VSYNC) != 0;
+}
+
 // Clocks (912 to a line) from the hsync fall to the GIME horizontal
 // interrupt, at the right edge of the active area: 512 wide, or 640 with
 // HRES bit 0 set outside CoCo 2 mode. The same values as mClockHSync in
@@ -79,6 +84,18 @@ int GimeHsyncIrqClock()
 {
 	const bool wide = !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
 	return wide ? 825 : 759;
+}
+
+// Clocks from the start of a line to where field sync falls or rises, and to
+// the GIME vertical interrupt. Measured by upstream for each HRES and mode;
+// see BeginCpuLine.
+int GimeFieldSyncClock()
+{
+	static const int clocks[] = { 225, 221, 161, 157, 227, 227, 163, 163 };
+	const int hres = (GimeRegisters[0x99] >> 2) & 7;
+	const int wide = (GimeRegisters[0x90] & 0x80) ? 0 : hres & 1;
+	const int graphics = GimeRegisters[0x98] >> 7;
+	return clocks[(hres >> 2) * 4 + wide * 2 + graphics];
 }
 
 //
