@@ -17,6 +17,10 @@ This file is part of VCC (Virtual Color Computer).
     <http://www.gnu.org/licenses/>.
 */
 
+// CMake compiles every backend; each builds only for its own target, so
+// a cross or universal build picks the right one. This one: arm64.
+#if defined(__aarch64__) || defined(_M_ARM64)
+
 // AArch64 backend for the Level-1 call-handler trampoline emitter
 // (see BlockJit.h for the contract and BlockJit.cpp for the x86-32
 // original). Same shape as the x86 backend: each CachedBlock gets a
@@ -2637,3 +2641,5 @@ Stats GetStats()
 }
 
 } // namespace BlockJit
+
+#endif

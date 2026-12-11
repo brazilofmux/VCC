@@ -17,6 +17,10 @@ This file is part of VCC (Virtual Color Computer).
     <http://www.gnu.org/licenses/>.
 */
 
+// CMake compiles every backend; each builds only for its own target, so
+// a cross or universal build picks the right one. This one: every other processor.
+#if !(defined(__aarch64__) || defined(_M_ARM64) || defined(__x86_64__) || defined(_M_X64))
+
 // Null backend for the Level-1/2 JIT on hosts where the x86-32 emitter
 // in BlockJit.cpp cannot run (everything except Win32|x86 builds).
 //
@@ -63,3 +67,5 @@ Stats GetStats()
 }
 
 }
+
+#endif

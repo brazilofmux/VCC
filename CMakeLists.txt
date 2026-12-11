@@ -79,14 +79,10 @@ set_target_properties(vcc-libcommon PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Level-1/2 JIT backend: the arm64 emitter on Apple Silicon / arm64
 # Linux, the x86-64 emitter on Intel/AMD (Windows, Linux, macOS), the
 # always-refuse null backend (interpreter + block cache) everywhere
-# else. BlockJit.cpp (x86-32) stays MSBuild-only.
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
-  set(VCC_BLOCKJIT_BACKEND BlockJitA64.cpp)
-elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-  set(VCC_BLOCKJIT_BACKEND BlockJitX64.cpp)
-else()
-  set(VCC_BLOCKJIT_BACKEND BlockJitNull.cpp)
-endif()
+# else. All three are compiled and each builds only for its own target,
+# so cross builds (CMAKE_OSX_ARCHITECTURES=x86_64 on Apple Silicon) and
+# universal builds get the right one. BlockJit.cpp (x86-32) stays
+# MSBuild-only.
 
 add_library(vcc-core STATIC
   # CPU cores + decode/dispatch
@@ -95,7 +91,9 @@ add_library(vcc-core STATIC
   OpDecoder.cpp
   OpCodeTables.cpp
 
-  ${VCC_BLOCKJIT_BACKEND}
+  BlockJitA64.cpp
+  BlockJitX64.cpp
+  BlockJitNull.cpp
   Debugger.cpp
   DebuggerUtils.cpp
   IDebug.cpp

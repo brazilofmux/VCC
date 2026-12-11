@@ -17,6 +17,10 @@ This file is part of VCC (Virtual Color Computer).
     <http://www.gnu.org/licenses/>.
 */
 
+// CMake compiles every backend; each builds only for its own target, so
+// a cross or universal build picks the right one. This one: x86-64.
+#if defined(__x86_64__) || defined(_M_X64)
+
 // x86-64 backend for the Level-1/2 JIT (see BlockJit.h for the contract,
 // BlockJitA64.cpp for the arm64 sibling this mirrors 1:1, and the retired
 // x86-32 BlockJit.cpp for the flag-capture idioms it inherits). Runs on
@@ -2449,3 +2453,5 @@ Stats GetStats()
 }
 
 } // namespace BlockJit
+
+#endif
