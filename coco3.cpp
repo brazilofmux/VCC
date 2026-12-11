@@ -64,13 +64,12 @@ constexpr auto RENDERS_PER_BLINK_TOGGLE = 16u;
 	static double SoundInterupt=0;
 	static double NanosToSoundSample=SoundInterupt;
 	static double NanosToAudioSample = SoundInterupt;
-	// A line is exactly 57 slow CPU cycles, 912 GIME clocks. The host
-	// paces 60 frames to the second, which makes a guest second slightly
-	// short; only ratios matter to the guest.
-	static const double LinesPerSecond = TARGETFRAMERATE * LINESPERSCREEN;
-	static const double NanosPerLine = NANOSECOND / LinesPerSecond;
+	// A line is exactly 57 slow CPU cycles, 912 GIME clocks. Sound is
+	// sampled in these nanoseconds, so they have to be real ones or its
+	// pitch is off; the host paces frames to match (FRAMERATE).
+	static const double NanosPerLine = NANOSECOND * CLOCKSPERLINE / GIMECLOCK;
 	static const double CyclesPerLine = 57;
-	static const double NanosPerClock = NanosPerLine / 912;
+	static const double NanosPerClock = NanosPerLine / CLOCKSPERLINE;
 	// Nanos->cycles conversion factor for the CPUCycle slice loop. Only
 	// SetClockSpeed changes any input, so it refreshes this cache; the
 	// slice loop then pays one multiply instead of two multiplies and a

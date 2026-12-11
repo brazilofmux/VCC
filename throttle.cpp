@@ -31,7 +31,7 @@ void CalibrateThrottle()
 {
 	timeBeginPeriod(1);	//Needed to get max resolution from the timer normally its 10Ms
 	QueryPerformanceFrequency(&MasterClock);
-	OneFrame.QuadPart = MasterClock.QuadPart / TARGETFRAMERATE;
+	OneFrame.QuadPart = (LONGLONG)(MasterClock.QuadPart / FRAMERATE);
 	OneMs.QuadPart=MasterClock.QuadPart/1000;
 }
 

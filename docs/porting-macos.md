@@ -673,6 +673,22 @@ Speed against the previous main: NitrOS-9 +33% and the sieve +8% at frameskip
 250, because unwatched hsync edges are now fired in bulk. Drawing every frame
 is about 1.5% slower.
 
+## Floppy NMI and the real frame rate (2026-12-10)
+
+The floppy controller ends a transfer with an NMI, and the loop copying the
+bytes has no other way out. A block only looked for interrupts at its end, so
+the loop could store a 257th byte first. NitrOS-9's boot_1773 reads into its
+stack frame, where that byte is its own return address: no NitrOS-9 floppy
+booted, on either CPU. It went unseen because we always booted the hard disk.
+Now a block ends when an interrupt becomes deliverable, and after any read of
+a cartridge port, which is what native blocks go by: they are recorded on a
+read that raises nothing. tests/fdcnmi.sh checks it without needing a disk.
+
+Frames are paced at 59.69 a second, 14.31818 MHz / (912 * 263), not 60.
+Squeezing 263 lines into a sixtieth made every nanosecond on the event heap
+0.6% short against the sound samples, and sound that much sharp. The 735
+samples a frame in the sound and tape code are only batch sizes.
+
 ## Fourth upstream sync (2026-12-10): debug server, cartridge writes, CWAI
 
 Thirty-six commits: a VS Code debug server (DAP), the CoCo PSG

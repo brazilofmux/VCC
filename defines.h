@@ -38,6 +38,9 @@ constexpr auto SAMPLESPERFRAME = 262u;
 //CPU 
 constexpr auto LINESPERSCREEN = 263;
 constexpr auto NANOSECOND = 1000000000.0;
+constexpr auto GIMECLOCK = 14318180.0;
+constexpr auto CLOCKSPERLINE = 912;
+constexpr auto FRAMERATE = GIMECLOCK / (CLOCKSPERLINE * LINESPERSCREEN);	// 59.69: a CoCo is a little under 60
 constexpr auto COLORBURST = 3579545.0;
 constexpr auto AUDIOBUFFERS = 12u;
 //Misc
