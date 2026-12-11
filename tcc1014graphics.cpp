@@ -31,6 +31,15 @@ This file is part of VCC (Virtual Color Computer).
 #include <stdio.h>
 #include "Event.h"
 
+// Line of the font to draw on a line of 32 column text. The letters are
+// one line higher in their cell on a CoCo 3 than in the font data, where
+// the last line of every character is blank. Block graphics are not moved.
+static int TextFontLine(int line)
+{
+	line = line % 12;
+	return line < 11 ? line + 1 : line;
+}
+
 #if USE_NEWTIMING
 #include <CommCtrl.h>	// Windows common controls
 
@@ -686,16 +695,16 @@ void GimeGpu::UpdateScreen8(SystemState *US8State)
 						TextPalette[0]=Palette8Bit[TextBGPalette];
 						TextPalette[1]=Palette8Bit[TextFGPalette];
 						if (LowerCase && (Character < 32))
-							Pixel=ntsc_round_fontdata8x12[(Character + 80)*12+ (US8State->LineCounter%12)];
+							Pixel=ntsc_round_fontdata8x12[(Character + 80)*12+ TextFontLine(US8State->LineCounter)];
 						else
-							Pixel=~ntsc_round_fontdata8x12[Character *12+ (US8State->LineCounter%12)];
+							Pixel=~ntsc_round_fontdata8x12[Character *12+ TextFontLine(US8State->LineCounter)];
 					break;
 
 					case 1:
 						Character = Character & 63;
 						TextPalette[0]=Palette8Bit[TextBGPalette];
 						TextPalette[1]=Palette8Bit[TextFGPalette];
-						Pixel=ntsc_round_fontdata8x12[Character*12+ (US8State->LineCounter%12)];
+						Pixel=ntsc_round_fontdata8x12[Character*12+ TextFontLine(US8State->LineCounter)];
 					break;
 
 					case 2:
@@ -3779,16 +3788,16 @@ void GimeGpu::UpdateScreen16(SystemState *USState16)
 						TextPalette[0]=Palette16Bit[TextBGPalette];
 						TextPalette[1]=Palette16Bit[TextFGPalette];
 						if (LowerCase && (Character < 32))
-							Pixel=ntsc_round_fontdata8x12[(Character + 80 )*12+ (USState16->LineCounter%12)];
+							Pixel=ntsc_round_fontdata8x12[(Character + 80 )*12+ TextFontLine(USState16->LineCounter)];
 						else
-							Pixel=~ntsc_round_fontdata8x12[Character*12+ (USState16->LineCounter%12)];
+							Pixel=~ntsc_round_fontdata8x12[Character*12+ TextFontLine(USState16->LineCounter)];
 					break;
 
 					case 1:
 						Character = Character & 63;
 						TextPalette[0]=Palette16Bit[TextBGPalette];
 						TextPalette[1]=Palette16Bit[TextFGPalette];
-						Pixel=ntsc_round_fontdata8x12[Character*12+ (USState16->LineCounter%12)];
+						Pixel=ntsc_round_fontdata8x12[Character*12+ TextFontLine(USState16->LineCounter)];
 					break;
 
 					case 2:
@@ -6925,16 +6934,16 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 						TextPalette[0]=Palette32Bit[TextBGPalette];
 						TextPalette[1]=Palette32Bit[TextFGPalette];
 						if (LowerCase && (Character < 32))
-							Pixel=ntsc_round_fontdata8x12[(Character + 80)*12+ (y%12)];
+							Pixel=ntsc_round_fontdata8x12[(Character + 80)*12+ TextFontLine(y)];
 						else
-							Pixel=~ntsc_round_fontdata8x12[Character *12+ (y%12)];
+							Pixel=~ntsc_round_fontdata8x12[Character *12+ TextFontLine(y)];
 					break;
 
 					case 1:
 						Character = Character & 63;
 						TextPalette[0]=Palette32Bit[TextBGPalette];
 						TextPalette[1]=Palette32Bit[TextFGPalette];
-						Pixel=ntsc_round_fontdata8x12[Character*12+ (y%12)];
+						Pixel=ntsc_round_fontdata8x12[Character*12+ TextFontLine(y)];
 					break;
 
 					case 2:
