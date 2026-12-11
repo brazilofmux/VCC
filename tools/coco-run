@@ -47,6 +47,7 @@ NAME="$(printf '%s' "$STEM" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9' | cut
 WORK="${TMPDIR:-/tmp}/coco-run/$STEM"
 mkdir -p "$WORK"
 DSK="$WORK/$STEM.dsk"
+rm -f "$WORK/screen.txt"   # or a crash would show the last run's screen
 
 # Sibling .c files with no main() of their own. Test probes that
 # define main stay out of the link.

@@ -280,7 +280,7 @@ static constexpr size_t kPrologueBytes = 16;
 // spill/reload, and the write fast path with its bitmap check — lands
 // around 220 bytes. This is only the arena RESERVATION per
 // instruction; actual consumption is the emitted size.
-static constexpr size_t kMaxBytesPerInsn = 320;
+static constexpr size_t kMaxBytesPerInsn = 336;
 // Epilogue: final PC flush (11) + add rsp (4) + jmp rel32 (5).
 static constexpr size_t kEpilogueBytes = 24;
 
@@ -432,12 +432,23 @@ static void EmitSyncCyclesPost(emit_t& e)
     emit_load32(&e, R_CYC, R_STATE, g_off_cyc);
 }
 
+// PC after the instruction being emitted. Inlined ops leave PC in
+// cpu_state stale, but a read that reaches I/O can look at it: bits the
+// GIME does not drive come back as the opcode the CPU would fetch next.
+// So the calls into MemRead8/16 store it first; RAM fast paths skip it.
+static uint16_t g_emit_pc = 0;
+static void EmitSyncReadState(emit_t& e)
+{
+    emit_mov_mem16_imm16(&e, R_STATE, g_off_pc, g_emit_pc);
+    EmitSyncCyclesPre(e);
+}
+
 // EAX = MemRead8(R9D)
 static void EmitMemRead8(emit_t& e)
 {
     if (!g_fastmem)
     {
-        EmitSyncCyclesPre(e);
+        EmitSyncReadState(e);
         emit_mov_rr(&e, ARG0, X64_R9);
         EmitCallAbs(e, (const void*)g_addrs.mem_read8);
         EmitSyncCyclesPost(e);
@@ -456,7 +467,7 @@ static void EmitMemRead8(emit_t& e)
     emit_jmp_rel32(&e, 0);
     const uint32_t fix_done = emit_pos(&e) - 4;
     SafePatchRel32(e, fix_slow, emit_pos(&e));
-    EmitSyncCyclesPre(e);
+    EmitSyncReadState(e);
     emit_mov_rr(&e, ARG0, X64_R9);
     EmitCallAbs(e, (const void*)g_addrs.mem_read8);
     EmitSyncCyclesPost(e);
@@ -518,7 +529,7 @@ static void EmitMemRead16(emit_t& e)
 {
     if (!g_fastmem)
     {
-        EmitSyncCyclesPre(e);
+        EmitSyncReadState(e);
         emit_mov_rr(&e, ARG0, X64_R9);
         EmitCallAbs(e, (const void*)g_addrs.mem_read16);
         EmitSyncCyclesPost(e);
@@ -548,7 +559,7 @@ static void EmitMemRead16(emit_t& e)
     const uint32_t fix_done = emit_pos(&e) - 4;
     for (int i = 0; i < nslow; ++i)
         SafePatchRel32(e, fix_slow[i], emit_pos(&e));
-    EmitSyncCyclesPre(e);
+    EmitSyncReadState(e);
     emit_mov_rr(&e, ARG0, X64_R9);
     EmitCallAbs(e, (const void*)g_addrs.mem_read16);
     EmitSyncCyclesPost(e);
@@ -2160,6 +2171,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
     {
         const DecodedInst& insn = slot.insns[i];
         local_pc = (uint16_t)(local_pc + insn.length);
+        g_emit_pc = local_pc;
 
         // Branch terminators inline as the last instruction only: the
         // baked fall-through/taken PCs assume the block ends here.
