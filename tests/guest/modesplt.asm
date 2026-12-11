@@ -2,7 +2,10 @@
 * graphics again. Every 256 bytes of video memory is one row, and holds its
 * own row number as text, so the text part of the picture says which row
 * the GIME had come to. Color 0 and the border change right after each mode
-* write: that marks where on the screen the CPU made it.
+* write: that marks where on the screen the CPU made it. It goes from blue
+* to red to green; on a composite monitor, purple to yellow to green.
+*
+* The text has 40 columns because the GIME has no attributes in 32.
 *
 *   1  normal speed, 200 lines throughout
 *   2  normal speed, 192 lines in the text part
@@ -116,7 +119,7 @@ sync    lda     #$35            ; wait for field sync
         lda     #$34
         sta     <$03
         lda     <$02
-        ldd     #$813A          ; graphics, 256 wide, 200 lines
+        ldd     #$813E          ; graphics, 320 wide, 200 lines
         std     <$98
         ldd     #$0909          ; blue
         sta     <$9A
@@ -125,7 +128,7 @@ sync    lda     #$35            ; wait for field sync
         sta     <$01
         lda     <$00
         ldx     #TOTEXT
-        lda     #$03            ; text, 8 lines to a row
+        lda     #$03            ; 40 columns, 8 lines to a row
         ldb     ,y
         tfr     d,u
         bsr     lines
@@ -134,7 +137,7 @@ sync    lda     #$35            ; wait for field sync
         sta     <$B0
         sta     <$9A
         ldx     #TOGRAF
-        ldu     #$813A
+        ldu     #$813E
         bsr     lines
         stu     <$98
         lda     #$12            ; green
@@ -173,9 +176,9 @@ which   fcb     0
 row     fcb     0
 digits  rmb     3
 cols    fcb     $FD,$FB,$F7,$EF ; keyboard columns of 1, 2, 3 and 4
-tests   fcb     $21,0,1,0       ; the text part's $FF99, double speed, delay
-        fcb     $01,0,1,0
-        fcb     $21,1,7,0
-        fcb     $01,1,7,0
-colors  fcb     9,63,38,54,45,36,27,18,63,63,63,63,63,63,63,63
+tests   fcb     $25,0,1,0       ; the text part's $FF99, double speed, delay
+        fcb     $05,0,1,0
+        fcb     $25,1,7,0
+        fcb     $05,1,7,0
+colors  fcb     9,63,38,54,45,36,27,18,0,0,0,0,0,0,0,0
         end     start
