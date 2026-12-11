@@ -100,6 +100,13 @@ struct GimeGpu
 	int Pmode4MonType() const;
 	void TogBlinkState();
 
+	// Bytes from one row to the next. With HVEN set it is 256 whatever the
+	// row holds, attributes included (checked on a real CoCo 3).
+	unsigned int RowPitch() const
+	{
+		return (HorzOffsetReg & 128) ? 256 : VPitch * ExtendedText;
+	}
+
 	// The GIME walks through video memory: it moves on by the pitch of the
 	// moment after the last line of each row. So a mode change part way down
 	// the screen leaves the rows above it alone.
@@ -112,7 +119,7 @@ struct GimeGpu
 		RowLine = scroll % LinesperRow;
 		RowAddress = StartofVidram;
 		if ((CC3Vmode & 7) != 7)
-			RowAddress += (scroll / LinesperRow) * VPitch * ExtendedText;
+			RowAddress += (scroll / LinesperRow) * RowPitch();
 	}
 
 	void NextPictureLine()
@@ -121,7 +128,7 @@ struct GimeGpu
 			return;
 		RowLine = 0;
 		if ((CC3Vmode & 7) != 7)	// one row, repeated down the screen
-			RowAddress += VPitch * ExtendedText;
+			RowAddress += RowPitch();
 	}
 
 	unsigned int GetYStride(int y, unsigned int pitch)
