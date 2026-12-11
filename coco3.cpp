@@ -703,7 +703,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		RFState->LineCounter = 0;
 		do
 			DrawnLine(RFState, UpdateScreen[RFState->BitDepth], true);
-		while (++RFState->LineCounter < gGimeGpu.PictureLines);
+		while (!gGimeGpu.PictureEnded(++RFState->LineCounter));
 	}
 
 	// The GIME's vertical interrupt is here, at the end of the picture.
