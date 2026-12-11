@@ -363,7 +363,9 @@ private:
 #if USE_GIME_LINELOG
 	bool mDrawing = false;			// a line is being drawn
 	unsigned char mVdgPiaWritten = 0;	// CC2VDGPiaMode, before it applies
-	std::vector<UpdateFunction> mModeUpdates;	// waiting for the end of the line
+	std::vector<UpdateFunction> mModeUpdates;	// waiting to be applied
+	bool mCanSplit = false;			// the line can be drawn in two modes
+	int mSplitAt = -1;				// where on the line the mode changes
 #endif
 };
 

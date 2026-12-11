@@ -6589,7 +6589,36 @@ void GimeGpu::UpdateScreen24(SystemState * /*USState24*/)
 
 void GimeGpu::UpdateScreen32(SystemState* USState32)
 {
+#if USE_GIME_LINELOG
+	// A mode written while the line is being drawn applies from there on. The
+	// log stops at that point. Change the mode, draw the line again with the
+	// rest of the log, and put back the part before the change.
+	const unsigned char hoffset = Hoffset;
+	mSplitAt = -1;
+	mCanSplit = true;
+#endif
 	gGimeGpu.UpdateScreen32To(USState32->RamBuffer, USState32->PTRsurface32, USState32->LineCounter, USState32->SurfacePitch, USState32->ScanLines);
+#if USE_GIME_LINELOG
+	const long pitch = USState32->SurfacePitch;
+	unsigned int* const line = USState32->PTRsurface32 + (USState32->LineCounter + PictureTop) * 2 * pitch;
+	while (mSplitAt >= 0)
+	{
+		const int count = mSplitAt;
+		unsigned int before[2][640];
+		std::copy_n(line, count, before[0]);
+		std::copy_n(line + pitch, count, before[1]);
+		mSplitAt = -1;
+		for (auto& func : mModeUpdates)
+			func();
+		mModeUpdates.clear();
+		mCpuLine.Pending = mCpuLine.Index < mCpuLine.Data.size();
+		Hoffset = hoffset;
+		gGimeGpu.UpdateScreen32To(USState32->RamBuffer, USState32->PTRsurface32, USState32->LineCounter, USState32->SurfacePitch, USState32->ScanLines);
+		std::copy_n(before[0], count, line);
+		std::copy_n(before[1], count, line + pitch);
+	}
+	mCanSplit = false;
+#endif
 }
 
 void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int lineCounter, int surfacePitch, bool ScanLines)
@@ -10062,7 +10091,8 @@ void GimeGpu::DrawBottomBoarder32(SystemState *DTState)
 //
 // Change the mode, at the point of the line being drawn where it was written.
 // The renderers draw a line in one mode, so a write that lands within the
-// picture waits for the end of it.
+// picture waits for UpdateScreen32 to split the line there. At other color
+// depths, or past the right edge of the picture, it waits for the next line.
 //
 void GimeGpu::ModeUpdate(UpdateFunction func)
 {
@@ -10423,8 +10453,17 @@ void GimeGpu::ApplyCpuLine(unsigned int pixelx)
 	//                     |- active area -|               rendered
 
 	auto elsapsedPixelTime = mLeftDraw + pixelx;
+	const bool canSplit = mCanSplit && pixelx < HorzCenter + PixelsperLine * (Stretch + 1u);
 	while (mCpuLine.Index < mCpuLine.Data.size() && mCpuLine.Data[mCpuLine.Index].first < elsapsedPixelTime)
+	{
 		mCpuLine.Data[mCpuLine.Index++].second();
+		if (canSplit && !mModeUpdates.empty())
+		{
+			mSplitAt = pixelx;
+			mCpuLine.Pending = false;
+			return;
+		}
+	}
 #if !USE_NEWTIMING
 	mCpuLine.Pending = mCpuLine.Index < mCpuLine.Data.size();
 #endif
