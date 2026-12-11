@@ -149,13 +149,14 @@ namespace VCC
         using InternalClocks = size_t;
         
         EventsVector mEvents;                   // events list
+        size_t mResolution;                     // tick resolution, first: the
+                                                // initializers below use it
         InternalClocks mClocks;                 // current clock position
         InternalClocks mClocksPerCycleWithOC;   // clocks per cycle including overclock
         InternalClocks mClocksPerCycle;         // clocks per cycle
         InternalClocks mReqClocksPerCycle;      // next clocks per cycle
         size_t mReqOverclock;                   // next overclock
         size_t mOverclock;                      // current overclock multiplier
-        size_t mResolution;                     // tick resolution
 
         void QueueInternal(InternalClocks dt, Func func, size_t id);
         void Advance(InternalClocks clocks);

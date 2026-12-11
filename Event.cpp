@@ -25,11 +25,11 @@ namespace VCC
 {
     Event gEvents;
     Event::Event() : 
+        mResolution(128),
         mClocks(0), 
+        mClocksPerCycleWithOC(DefaultClocksPerCycle * mResolution),
         mClocksPerCycle(DefaultClocksPerCycle),
         mReqClocksPerCycle(DefaultClocksPerCycle),
-        mResolution(128),
-        mClocksPerCycleWithOC(DefaultClocksPerCycle * mResolution),
         mReqOverclock(1),
         mOverclock(1)
     {}
