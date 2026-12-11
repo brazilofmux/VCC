@@ -300,6 +300,10 @@ GimeGpu gGimeGpu;
 float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 {
 	static unsigned int FrameCounter=0;
+	// Count every frame, so that one in each FrameSkip is drawn. The loop
+	// in EmuLoop calls this FrameSkip times between screen flips, and any
+	// FrameSkip frames in a row include exactly one to draw.
+	FrameCounter++;
 
 	// once per frame
 	LastMotorState = GetMotorState();
