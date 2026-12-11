@@ -3,16 +3,15 @@
 * own row number as text, so the text part of the picture says which row
 * the GIME had come to. Color 0 and the border change right after each mode
 * write: that marks where on the screen the CPU made it. It goes from blue
-* to red to green; on a composite monitor, purple to yellow to green.
-*
-* The text has 40 columns because the GIME has no attributes in 32.
+* to white to green, with black text on the white.
 *
 *   1  normal speed, 200 lines throughout
 *   2  normal speed, 192 lines in the text part
 *   3  double speed, 200 lines throughout
 *   4  double speed, 192 lines in the text part
+*   5  as 1, but with 32 columns of text: does that have attributes?
 *
-* Press 1 to 4. Entered at start+3*n it begins with screen n+1.
+* Press 1 to 5. Entered at start+3*n it begins with screen n+1.
         setdp   $FF
 
 KEYCOL  equ     $FF02
@@ -133,7 +132,7 @@ sync    lda     #$35            ; wait for field sync
         tfr     d,u
         bsr     lines
         stu     <$98
-        lda     #$24            ; red
+        lda     #63             ; white
         sta     <$B0
         sta     <$9A
         ldx     #TOGRAF
@@ -146,7 +145,7 @@ sync    lda     #$35            ; wait for field sync
         lda     #$34
         sta     <$01
 
-        ldb     #3              ; a digit pressed?
+        ldb     #4              ; a digit pressed?
 keys    leau    cols,pcr
         lda     b,u
         sta     <$02
@@ -175,10 +174,11 @@ mid     decb
 which   fcb     0
 row     fcb     0
 digits  rmb     3
-cols    fcb     $FD,$FB,$F7,$EF ; keyboard columns of 1, 2, 3 and 4
+cols    fcb     $FD,$FB,$F7,$EF,$DF     ; keyboard columns of 1 to 5
 tests   fcb     $25,0,1,0       ; the text part's $FF99, double speed, delay
         fcb     $05,0,1,0
         fcb     $25,1,7,0
         fcb     $05,1,7,0
+        fcb     $21,0,1,0
 colors  fcb     9,63,38,54,45,36,27,18,0,0,0,0,0,0,0,0
         end     start
