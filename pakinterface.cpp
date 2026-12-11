@@ -34,6 +34,7 @@
 #include "tcc1014mmu.h"
 #include "tcc1014registers.h"
 #include "pakinterface.h"
+#include "hd6309.h"
 #include "config.h"
 #include "Vcc.h"
 #include "mc6821.h"
@@ -226,6 +227,12 @@ unsigned char PakReadPort (unsigned char port)
 	// Burst catch-up BEFORE the lock: the observer may deliver owed
 	// hsync edges, and those take gPakMutex themselves via PakTimer.
 	CoCoLineObserve();
+
+	// The read may raise an interrupt: the floppy controller's NMI must end
+	// its transfer loop before the loop stores another byte. Native blocks
+	// rely on this when they are recorded.
+	if (EmuState.CpuType == 1)
+		HD6309EndBlock();
 
 	VCC::Util::section_locker lock(gPakMutex);
 	return gPakRouter.read_port(port);

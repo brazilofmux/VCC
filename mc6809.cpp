@@ -573,7 +573,7 @@ int MC6809Exec(int CycleFor)
 					HandlerTable[op]();
 					// The slice ends here, perhaps for an interrupt
 					// the rest of the block would run past.
-					if (gCutRequested)
+					if (gCutRequested || InterruptDeliverable())
 						break;
 				}
 

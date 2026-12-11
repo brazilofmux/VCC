@@ -286,6 +286,13 @@ void HD6309CutSlice()
 	gEndBlockHere = true;
 }
 
+// End the block after this instruction, so that an interrupt it raises is
+// taken before the next one.
+void HD6309EndBlock()
+{
+	gEndBlockHere = true;
+}
+
 static std::vector<unsigned short> CPUBreakpoints;
 static std::vector<unsigned short> CPUTraceTriggers;
 
@@ -9238,6 +9245,8 @@ void HD6309AssertInterupt(InterruptSource src, Interrupt interrupt)
 
 	InterruptLine[src] |= Bit(interrupt);
 	InterruptLineOR |= Bit(interrupt);
+	if (InterruptDeliverable())
+		gEndBlockHere = true;
 	RecomputeChainBreak();
 	if (SyncWaiting || interrupt == INT_NMI)
 		LatchInterrupts();
