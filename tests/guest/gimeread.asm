@@ -45,9 +45,11 @@ loop    ldu     #counts
         nop
         cmpa    #$12
         lbsr    tally
-* 4: palette, extended, next opcode CMPA immediate ($81)
+* 4: palette, extended, next opcode CMPB immediate ($C1); its top two bits
+*    must differ from those of LDA ($B6), which starts this block
         lda     $FFB0
-        cmpa    #$85
+        cmpb    #0
+        cmpa    #$C5
         lbsr    tally
 * 5: palette, direct page, next opcode TSTB
         lda     <$FFB0

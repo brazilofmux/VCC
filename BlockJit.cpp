@@ -478,7 +478,7 @@ static constexpr size_t kCallSeqBytes = 5 + 5 + 3;
 // PC-write skipping means inlined ops do NOT prepend a PC write, so
 // the per-instruction budget for an inlined op is just the body size.
 // For called ops the budget is kPcWriteBytes + kCallSeqBytes = 22.
-// A load also stores PC before its call, which brings it to 69.
+// A load also stores PC before its call, which brings it to 68.
 static constexpr size_t kMaxBytesPerInsn = 80;
 
 // Block epilogue: 1 byte ret + up to 9 bytes for the final PC flush
