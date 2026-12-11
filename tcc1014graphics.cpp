@@ -6955,6 +6955,8 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 			case 126:
 			case 127:
 				curr_gmode = "32 Col. Text";
+				{
+				const int fontLine = TextFontLine(y);
 				for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam++)
 				{										
 #if USE_GIME_LINELOG
@@ -6968,16 +6970,16 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 						TextPalette[0]=Palette32Bit[TextBGPalette];
 						TextPalette[1]=Palette32Bit[TextFGPalette];
 						if (LowerCase && (Character < 32))
-							Pixel=ntsc_round_fontdata8x12[(Character + 80)*12+ TextFontLine(y)];
+							Pixel=ntsc_round_fontdata8x12[(Character + 80)*12+ fontLine];
 						else
-							Pixel=~ntsc_round_fontdata8x12[Character *12+ TextFontLine(y)];
+							Pixel=~ntsc_round_fontdata8x12[Character *12+ fontLine];
 					break;
 
 					case 1:
 						Character = Character & 63;
 						TextPalette[0]=Palette32Bit[TextBGPalette];
 						TextPalette[1]=Palette32Bit[TextFGPalette];
-						Pixel=ntsc_round_fontdata8x12[Character*12+ TextFontLine(y)];
+						Pixel=ntsc_round_fontdata8x12[Character*12+ fontLine];
 					break;
 
 					case 2:
@@ -7029,6 +7031,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 					}
 				
 				} // Next HorzBeam
+				}
 
 			break;
 case 128+0: //Bpp=0 Sr=0 1BPP Stretch=1
