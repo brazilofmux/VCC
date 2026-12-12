@@ -414,27 +414,18 @@ void GimeGpu::UpdateScreen8(SystemState *US8State)
 #endif
 		for (unsigned short x=0;x<HorzCenter;x++)
 		{
-			US8State->PTRsurface8[x +(((US8State->LineCounter+VertCenter)*2)*US8State->SurfacePitch)]=BoarderColor8;
+			US8State->PTRsurface8[x +(((US8State->LineCounter+PictureTop)*2)*US8State->SurfacePitch)]=BoarderColor8;
 			if (!US8State->ScanLines)
-				US8State->PTRsurface8[x +(((US8State->LineCounter+VertCenter)*2+1)*US8State->SurfacePitch)]=BoarderColor8;
-			US8State->PTRsurface8[x + (PixelsperLine * (Stretch+1)) +HorzCenter+(((US8State->LineCounter+VertCenter)*2)*US8State->SurfacePitch)]=BoarderColor8;
+				US8State->PTRsurface8[x +(((US8State->LineCounter+PictureTop)*2+1)*US8State->SurfacePitch)]=BoarderColor8;
+			US8State->PTRsurface8[x + (PixelsperLine * (Stretch+1)) +HorzCenter+(((US8State->LineCounter+PictureTop)*2)*US8State->SurfacePitch)]=BoarderColor8;
 			if (!US8State->ScanLines)
-				US8State->PTRsurface8[x + (PixelsperLine * (Stretch+1))+HorzCenter+(((US8State->LineCounter+VertCenter)*2+1)*US8State->SurfacePitch)]=BoarderColor8;
+				US8State->PTRsurface8[x + (PixelsperLine * (Stretch+1))+HorzCenter+(((US8State->LineCounter+PictureTop)*2+1)*US8State->SurfacePitch)]=BoarderColor8;
 		}
-
-	if (LinesperRow < 13)
-		TagY++;
 
 	auto pmode4MonType = Pmode4MonType();
 
-	if (!US8State->LineCounter)
-	{
-		StartofVidram=NewStartofVidram;
-		TagY=US8State->LineCounter;
-	}
-
-	auto rowLine = GetRowLine(y);
-	auto Start = GetAddressStart(TagY);
+	const auto rowLine = RowLine;
+	const auto Start = RowAddress;
 	auto YStride = GetYStride(y, Xpitch);
 
 	switch (MasterMode) // (GraphicsMode <<7) | (CompatMode<<6)  | ((Bpp & 3)<<4) | (Stretch & 15);
@@ -3516,27 +3507,18 @@ void GimeGpu::UpdateScreen16(SystemState *USState16)
 #endif
 		for (unsigned short x=0;x<HorzCenter;x++)
 		{
-			USState16->PTRsurface16[x +(((USState16->LineCounter+VertCenter)*2)*(USState16->SurfacePitch))]=BoarderColor16;
+			USState16->PTRsurface16[x +(((USState16->LineCounter+PictureTop)*2)*(USState16->SurfacePitch))]=BoarderColor16;
 			if (!USState16->ScanLines)
-				USState16->PTRsurface16[x +(((USState16->LineCounter+VertCenter)*2+1)*(USState16->SurfacePitch))]=BoarderColor16;
-			USState16->PTRsurface16[x + (PixelsperLine * (Stretch+1)) +HorzCenter+(((USState16->LineCounter+VertCenter)*2)*(USState16->SurfacePitch))]=BoarderColor16;
+				USState16->PTRsurface16[x +(((USState16->LineCounter+PictureTop)*2+1)*(USState16->SurfacePitch))]=BoarderColor16;
+			USState16->PTRsurface16[x + (PixelsperLine * (Stretch+1)) +HorzCenter+(((USState16->LineCounter+PictureTop)*2)*(USState16->SurfacePitch))]=BoarderColor16;
 			if (!USState16->ScanLines)
-				USState16->PTRsurface16[x + (PixelsperLine * (Stretch+1))+HorzCenter+(((USState16->LineCounter+VertCenter)*2+1)*(USState16->SurfacePitch))]=BoarderColor16;
+				USState16->PTRsurface16[x + (PixelsperLine * (Stretch+1))+HorzCenter+(((USState16->LineCounter+PictureTop)*2+1)*(USState16->SurfacePitch))]=BoarderColor16;
 		}
-
-	if (LinesperRow < 13)
-		TagY++;
 
 	auto pmode4MonType = Pmode4MonType();
 
-	if (!y)
-	{
-		StartofVidram=NewStartofVidram;
-		TagY=y;
-	}
-
-	auto rowLine = GetRowLine(y);
-	auto Start = GetAddressStart(TagY);
+	const auto rowLine = RowLine;
+	const auto Start = RowAddress;
 	auto YStride = GetYStride(y, Xpitch);
 
 	switch (MasterMode) // (GraphicsMode <<7) | (CompatMode<<6)  | ((Bpp & 3)<<4) | (Stretch & 15);
@@ -6607,7 +6589,36 @@ void GimeGpu::UpdateScreen24(SystemState * /*USState24*/)
 
 void GimeGpu::UpdateScreen32(SystemState* USState32)
 {
+#if USE_GIME_LINELOG
+	// A mode written while the line is being drawn applies from there on. The
+	// log stops at that point. Change the mode, draw the line again with the
+	// rest of the log, and put back the part before the change.
+	const unsigned char hoffset = Hoffset;
+	mSplitAt = -1;
+	mCanSplit = true;
+#endif
 	gGimeGpu.UpdateScreen32To(USState32->RamBuffer, USState32->PTRsurface32, USState32->LineCounter, USState32->SurfacePitch, USState32->ScanLines);
+#if USE_GIME_LINELOG
+	const long pitch = USState32->SurfacePitch;
+	unsigned int* const line = USState32->PTRsurface32 + (USState32->LineCounter + PictureTop) * 2 * pitch;
+	while (mSplitAt >= 0)
+	{
+		const int count = mSplitAt;
+		unsigned int before[2][640];
+		std::copy_n(line, count, before[0]);
+		std::copy_n(line + pitch, count, before[1]);
+		mSplitAt = -1;
+		for (auto& func : mModeUpdates)
+			func();
+		mModeUpdates.clear();
+		mCpuLine.Pending = mCpuLine.Index < mCpuLine.Data.size();
+		Hoffset = hoffset;
+		gGimeGpu.UpdateScreen32To(USState32->RamBuffer, USState32->PTRsurface32, USState32->LineCounter, USState32->SurfacePitch, USState32->ScanLines);
+		std::copy_n(before[0], count, line);
+		std::copy_n(before[1], count, line + pitch);
+	}
+	mCanSplit = false;
+#endif
 }
 
 void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int lineCounter, int surfacePitch, bool ScanLines)
@@ -6649,7 +6660,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 #if USE_GIME_LINELOG
 			ProcessCpuLine(x & (~15));
 #endif
-			auto idx = x + (((y + VertCenter) * 2) * Xpitch);
+			auto idx = x + (((y + PictureTop) * 2) * Xpitch);
 			if (idx < 640 * 480) // wtf?
 			{
 				szSurface32[idx] = BoarderColor32;
@@ -6658,7 +6669,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 			}
 #if USE_GIME_LINELOG
 #else
-			idx = x + (PixelsperLine * (Stretch + 1)) + HorzCenter + (((y + VertCenter) * 2) * Xpitch);
+			idx = x + (PixelsperLine * (Stretch + 1)) + HorzCenter + (((y + PictureTop) * 2) * Xpitch);
 			if (idx < 640 * 480) // wtf?
 			{
 				szSurface32[idx] = BoarderColor32;
@@ -6670,17 +6681,8 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 
 	auto pmode4MonType = Pmode4MonType();
 
-	if (LinesperRow < 13)
-		TagY++;
-	
-	if (!y)
-	{
-		StartofVidram=NewStartofVidram;
-		TagY=y;
-	}
-
-	auto rowLine = GetRowLine(y);
-	auto Start = GetAddressStart(TagY);
+	const auto rowLine = RowLine;
+	const auto Start = RowAddress;
 	auto YStride = GetYStride(y, Xpitch);
 
 	switch (MasterMode) // (GraphicsMode <<7) | (CompatMode<<6)  | ((Bpp & 3)<<4) | (Stretch & 15);
@@ -8645,7 +8647,7 @@ case 192+2:	//Bpp=0 Sr=2
 		// byte pointer to ram
 		const unsigned char* cocoRam = (unsigned char*)WideBuffer;
 		// destination screen (less 2 pixels for bleed)
-		size_t surfaceDest = (((y + VertCenter) * 2) * Xpitch) + HorzCenter;
+		size_t surfaceDest = (((y + PictureTop) * 2) * Xpitch) + HorzCenter;
 		// source coco screens
 		const unsigned char* cocoSrc = cocoRam + (VidMask & (Start + (unsigned char)Hoffset));
 		RenderPMODE4NTSC(szSurface32, surfaceDest, Xpitch, cocoSrc, ScanLines);
@@ -9958,7 +9960,7 @@ case 192+63: //Bpp=3 Sr=15
 		for (unsigned short x = 0;x < HorzCenter;x++)
 		{
 			auto px = x + (PixelsperLine * (Stretch + 1)) + HorzCenter;
-			auto idx = px + (((y + VertCenter) * 2) * Xpitch);
+			auto idx = px + (((y + PictureTop) * 2) * Xpitch);
 			ProcessCpuLine(x + (PixelsperLine * (Stretch + 1)) + HorzCenter);
 			if (idx < 640 * 480) // wtf?
 			{
@@ -10035,12 +10037,6 @@ void GimeGpu::DrawTopBoarder32(SystemState *DTState)
 	}
 }
 
-//  Occasionaly the LinesPerScreen and VertCenter values are wrong when
-//  the DrawBottomBorder routines are called.  This sometimes causes an
-//  access violation crash which seems to happen most often while booting
-//  NitrOS9. As a stop gap the surface index calculated from these values
-//  is checked before being used to draw the lines at the border.
-
 void GimeGpu::DrawBottomBoarder8(SystemState *DTState)
 {
 #if USE_GIME_LINELOG
@@ -10048,7 +10044,7 @@ void GimeGpu::DrawBottomBoarder8(SystemState *DTState)
 #else
 	if (BoarderChange==0) return;
 #endif
-	int ndx = 2 * (LinesperScreen + VertCenter + DTState->LineCounter);
+	int ndx = 2 * (PictureLines + PictureTop + DTState->LineCounter);
 	if (ndx >= DTState->WindowSize.h) return;  // Range check
 	unsigned int cnt = DTState->WindowSize.w;
 	if (!DTState->ScanLines) cnt *= 2;
@@ -10063,7 +10059,7 @@ void GimeGpu::DrawBottomBoarder16(SystemState *DTState)
 #else
 	if (BoarderChange==0) return;
 #endif
-	int ndx = 2 * (LinesperScreen + VertCenter + DTState->LineCounter);
+	int ndx = 2 * (PictureLines + PictureTop + DTState->LineCounter);
 	if (ndx >= DTState->WindowSize.h) return;  // Range check
 	unsigned int cnt = DTState->WindowSize.w;
 	if (!DTState->ScanLines) cnt *= 2;
@@ -10082,7 +10078,7 @@ void GimeGpu::DrawBottomBoarder32(SystemState *DTState)
 #else
 	if (BoarderChange==0) return;
 #endif
-	int ndx = 2 * (LinesperScreen + VertCenter + DTState->LineCounter);
+	int ndx = 2 * (PictureLines + PictureTop + DTState->LineCounter);
 	if (ndx >= DTState->WindowSize.h) return;  // Range check
 	unsigned int cnt = DTState->WindowSize.w;
 	//if (!DTState->ScanLines) cnt *= 2;
@@ -10102,6 +10098,49 @@ void GimeGpu::DrawBottomBoarder32(SystemState *DTState)
 	}
 }
 
+//
+// Change the mode, at the point of the line being drawn where it was written.
+// The renderers draw a line in one mode, so a write that lands within the
+// picture waits for UpdateScreen32 to split the line there. At other color
+// depths, or past the right edge of the picture, it waits for the next line.
+//
+void GimeGpu::ModeUpdate(UpdateFunction func)
+{
+#if USE_GIME_LINELOG
+	if (!mImmediate)
+	{
+		PushLineUpdate([=]()
+		{
+			if (mDrawing) mModeUpdates.push_back(func);
+			else func();
+		});
+		return;
+	}
+#endif
+	func();
+}
+
+//
+// The line's CPU time has run, and it is about to be drawn.
+//
+void GimeGpu::BeginDrawing()
+{
+#if USE_GIME_LINELOG
+	ProcessCpuLine(0);
+	mDrawing = true;
+#endif
+}
+
+void GimeGpu::EndDrawing()
+{
+#if USE_GIME_LINELOG
+	mDrawing = false;
+	for (auto& func : mModeUpdates)
+		func();
+	mModeUpdates.clear();
+#endif
+}
+
 void GimeGpu::TogBlinkState()
 {
 	BlinkState = BlinkState ^ 1;
@@ -10110,50 +10149,48 @@ void GimeGpu::TogBlinkState()
 // These grab the Video info for all COCO 2 modes
 void GimeGpu::SetGimeVdgOffset(unsigned char Offset)
 {
-	if ( CC2Offset != Offset)
+	ModeUpdate([=]()
 	{
+		if (CC2Offset == Offset) return;
 		CC2Offset=Offset;
 		SetupDisplay();
-	}
+	});
 }
 
 void GimeGpu::SetGimeVdgMode(unsigned char VdgMode) //3 bits from SAM Registers
 {
-	if (CC2VDGMode != VdgMode)
+	ModeUpdate([=]()
 	{
+		if (CC2VDGMode == VdgMode) return;
 		CC2VDGMode=VdgMode;
 		SetupDisplay();
 #if !USE_NEWTIMING
 		BoarderChange=3;
 #endif
-	}
+	});
 }
 
 void GimeGpu::SetGimeVdgMode2(unsigned char Vdgmode2) //5 bits from PIA Register
 {
 #if USE_GIME_LINELOG
-	auto changed = CC2VDGPiaMode ^ Vdgmode2;
-	CC2VDGPiaMode = Vdgmode2;
+	auto changed = mVdgPiaWritten ^ Vdgmode2;
+	mVdgPiaWritten = Vdgmode2;
 
 	if (changed == 1)
 	{
-		if (mImmediate)
+		auto update = [=]()
 		{
+			CC2VDGPiaMode = (CC2VDGPiaMode & ~1) | (Vdgmode2 & 1);
 			SetupColorSet(Vdgmode2 & 1);
-		}
-		else PushLineUpdate([=]() 
-		{ 
-			SetupColorSet(Vdgmode2 & 1); 
-		});
+		};
+		if (mImmediate) update();
+		else PushLineUpdate(update);
 	}
 	else if (changed) // other changes
 	{
-		if (mImmediate)
+		ModeUpdate([=]()
 		{
-			SetupDisplay();
-		}
-		else PushLineUpdate([=]()
-		{
+			CC2VDGPiaMode = Vdgmode2;
 			SetupDisplay();
 		});
 	}
@@ -10171,12 +10208,12 @@ void GimeGpu::SetGimeVdgMode2(unsigned char Vdgmode2) //5 bits from PIA Register
 
 void GimeGpu::SetVerticalOffsetRegister(unsigned short Register)
 {
-	if (VerticalOffsetRegister != Register)
+	ModeUpdate([=]()
 	{
+		if (VerticalOffsetRegister == Register) return;
 		VerticalOffsetRegister=Register;
-
 		SetupDisplay();
-	}
+	});
 }
 
 void GimeGpu::SetVerticalScroll(unsigned char scroll)
@@ -10192,19 +10229,20 @@ void GimeGpu::SetVerticalScroll(unsigned char scroll)
 		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 8, 9, 10, 0 }, // 11
 		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }, // 16
 	};
-	VertScroll = vsc[CC3Vmode & 7][scroll & 0xF];
+	ModeUpdate([=]() { VertScroll = vsc[CC3Vmode & 7][scroll & 0xF]; });
 }
 
 void GimeGpu::SetCompatMode(unsigned char Register)
 {
-	if (CompatMode != Register)
+	ModeUpdate([=]()
 	{
+		if (CompatMode == Register) return;
 		CompatMode=Register;
 		SetupDisplay();
 #if !USE_NEWTIMING
 		BoarderChange=3;
 #endif
-	}
+	});
 }
 
 void GimeGpu::SetGimePalette(unsigned char palette,unsigned char color) 
@@ -10249,24 +10287,26 @@ bool GimeGpu::CopyPalette(const GimeGpu& other)
 
 void GimeGpu::SetGimeVmode(unsigned char vmode)
 {
-	if (CC3Vmode != vmode)
+	ModeUpdate([=]()
 	{
+		if (CC3Vmode == vmode) return;
 		CC3Vmode=vmode;
 		SetupDisplay();
 #if !USE_NEWTIMING
 		BoarderChange=3;
 #endif
-	}
+	});
 }
 
 void GimeGpu::SetGimeVres(unsigned char vres)
 {
 #if USE_GIME_LINELOG
-	if (CC3Vres != vres)
+	ModeUpdate([=]()
 	{
+		if (CC3Vres == vres) return;
 		CC3Vres = vres;
 		SetupDisplay();
-	}
+	});
 #else
 	if (CC3Vres != vres)
 	{
@@ -10289,8 +10329,11 @@ void GimeGpu::SetGimeHorzOffset(unsigned char data)
 	else
 	{
 		NewHoffset = (data << 1);
-		HorzOffsetReg = data;
-		SetupDisplay();
+		ModeUpdate([=]()
+		{
+			HorzOffsetReg = data;
+			SetupDisplay();
+		});
 	}
 #else
 	if (HorzOffsetReg != data)
@@ -10420,8 +10463,17 @@ void GimeGpu::ApplyCpuLine(unsigned int pixelx)
 	//                     |- active area -|               rendered
 
 	auto elsapsedPixelTime = mLeftDraw + pixelx;
+	const bool canSplit = mCanSplit && pixelx < HorzCenter + PixelsperLine * (Stretch + 1u);
 	while (mCpuLine.Index < mCpuLine.Data.size() && mCpuLine.Data[mCpuLine.Index].first < elsapsedPixelTime)
+	{
 		mCpuLine.Data[mCpuLine.Index++].second();
+		if (canSplit && !mModeUpdates.empty())
+		{
+			mSplitAt = pixelx;
+			mCpuLine.Pending = false;
+			return;
+		}
+	}
 #if !USE_NEWTIMING
 	mCpuLine.Pending = mCpuLine.Index < mCpuLine.Data.size();
 #endif
@@ -10690,6 +10742,9 @@ void GimeGpu::GimeInit()
 void GimeGpu::GimeReset()
 {
 	CC2VDGPiaMode=0;
+#if USE_GIME_LINELOG
+	mVdgPiaWritten=0;
+#endif
 	CC2VDGMode=0;
 	CC3Vmode=0;
 	CC3Vres=0;
@@ -10700,7 +10755,8 @@ void GimeGpu::GimeReset()
 	InvertAll=0;
 	ExtendedText=1;
 	HorzOffsetReg=0;
-	TagY=0;
+	RowAddress=0;
+	RowLine=0;
 	DistoOffset=0;
 	MakeRGBPalette();
 	MakeCMPpalette();

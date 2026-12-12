@@ -1560,8 +1560,6 @@ bool MemoryWindow::DrawMemory(HDC hdc, LPCRECT clientRect)
 			for (int s = 0; s < columnCount; ++s)
 			{
 				// reset address start to zero
-				memGpu.TagY = 0;
-				memGpu.StartofVidram = 0;
 				memGpu.NewStartofVidram = 0;
 
 				int columnPos = s * m.viewMaxColumns;
@@ -1571,8 +1569,12 @@ bool MemoryWindow::DrawMemory(HDC hdc, LPCRECT clientRect)
 				memGpu.BytesperRow = columnRem;
 
 				// render 12 lines
+				memGpu.BeginPicture();
 				for (int j = 0; j < pixelHeight; ++j)
+				{
 					memGpu.UpdateScreen32To(ramCache + lnum * dataWidth + m.viewPosX + columnPos, (unsigned int*)BackBuf.data, j, BackBuf.dataWidth, false);
+					memGpu.NextPictureLine();
+				}
 
 				// blit to back buffer
 				HBITMAP bm = CreateBitmap(BackBuf.dataWidth, BackBuf.dataHeight, 1, 32, BackBuf.data);

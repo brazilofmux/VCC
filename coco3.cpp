@@ -578,16 +578,21 @@ static void RunBlankLines(SystemState* st, int count)
 }
 
 // Run one line and draw it.
-static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*))
+static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), bool picture = false)
 {
 #if USE_GIME_LINELOG
 	gGimeGpu.BeginLineLog();
+#endif
 	HLINE();
+	gGimeGpu.BeginDrawing();
+	if (picture && st->LineCounter == 0)
+		gGimeGpu.BeginPicture();
 	(gGimeGpu.*draw)(st);
+	gGimeGpu.EndDrawing();
+	if (picture)
+		gGimeGpu.NextPictureLine();
+#if USE_GIME_LINELOG
 	gGimeGpu.NextLineLog();
-#else
-	HLINE();
-	(gGimeGpu.*draw)(st);
 #endif
 }
 
@@ -694,8 +699,12 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	if (skipDraw)
 		RunBlankLines(RFState, gGimeGpu.LinesperScreen);
 	else
-	for (RFState->LineCounter = 0; RFState->LineCounter < gGimeGpu.LinesperScreen; RFState->LineCounter++)		
-		DrawnLine(RFState, UpdateScreen[RFState->BitDepth]);
+	{
+		RFState->LineCounter = 0;
+		do
+			DrawnLine(RFState, UpdateScreen[RFState->BitDepth], true);
+		while (!gGimeGpu.PictureEnded(++RFState->LineCounter));
+	}
 
 	// The GIME's vertical interrupt is here, at the end of the picture.
 	AimGimeVsync();
@@ -705,7 +714,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	if (skipDraw)
 		RunBlankLines(RFState, gGimeGpu.BottomBoarder);
 	else
-	for (RFState->LineCounter=0;RFState->LineCounter < gGimeGpu.BottomBoarder;RFState->LineCounter++)
+	for (RFState->LineCounter=0;RFState->LineCounter < 239 - gGimeGpu.PictureTop - gGimeGpu.PictureLines;RFState->LineCounter++)
 		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
 
 	int bottomOffScreen = LINESPERSCREEN - gFrameLines;
