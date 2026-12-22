@@ -2392,10 +2392,12 @@ NativeEntry EmitBlock(const CachedBlock& slot)
             const uint16_t exit_pc = taken_dir ? fall_pc : taken_pc;
 
             // Impossible direction/predicate pairs (Always not-taken,
-            // Never taken) mean corrupted block data - refuse.
+            // Never taken) mean corrupted block data, or a BRA to the next
+            // instruction, which records as not taken - refuse.
             if ((bdesc.pred == BranchPred::Always && !taken_dir) ||
                 (bdesc.pred == BranchPred::Never && taken_dir))
             {
+                jit_writable_end();
                 ++g_emit_failures;
                 return nullptr;
             }
@@ -2480,6 +2482,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
         // the PC chain below would be wrong - refuse the block.
         if (i < (int)slot.num_insns - 1 && ((slot.taken_mask >> i) & 1u))
         {
+            jit_writable_end();
             ++g_emit_failures;
             return nullptr;
         }
