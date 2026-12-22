@@ -87,6 +87,14 @@ int GimeHsyncIrqClock()
 	return wide ? 825 : 759;
 }
 
+// Clocks from the hsync fall to the left edge of the active area, the same
+// as mLeftEdge in GimeGpu::SetupDisplay, from the registers as above.
+int GimeLeftEdgeClock()
+{
+	const bool wide = !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
+	return wide ? 825 - 640 : 759 - 512;
+}
+
 // Clocks from the start of a line to where field sync falls or rises, and to
 // the GIME vertical interrupt. Measured by upstream for each HRES and mode;
 // see BeginCpuLine.
@@ -205,6 +213,9 @@ uint32_t CpuToRealAddress(uint16_t address)
 extern void CoCoLineObserveAndCut();
 // GIME horizontal interrupt enables may have changed (coco3.cpp).
 extern void CoCoGimeHsyncArm();
+// Is the raster in the border the GIME interrupts for (coco3.cpp)?
+extern bool CoCoInVertBorder();
+extern bool CoCoInHorzBorder();
 
 void GimeWrite(unsigned char port,unsigned char data)
 {
@@ -244,11 +255,17 @@ void GimeWrite(unsigned char port,unsigned char data)
 	auto bit = [](int) { return 0; };
 	auto bits = [](int,int) { return 0; };
 
-	// when timer is 0 and its enabled, it interrupts almost immediately
+	// when timer is 0 and its enabled, it interrupts almost immediately.
+	// So do the border interrupts, enabled while the border is on (upstream)
 	auto ifZeroTimerInterrupt = [changed,data]()
 	{
-		if ((data & changed & GIME_INTR_TIMER) && GimeTimerCounter() == 0)
+		const auto enabled = data & changed;
+		if ((enabled & GIME_INTR_TIMER) && GimeTimerCounter() == 0)
 			GimeAssertTimerInterupt();
+		if ((enabled & GIME_INTR_VSYNC) && CoCoInVertBorder())
+			GimeAssertVertInterupt();
+		if ((enabled & GIME_INTR_HSYNC) && CoCoInHorzBorder())
+			GimeAssertHorzInterupt();
 	};
 #endif
 

@@ -30,7 +30,7 @@ ourselves is worth more.
 
 | Part | | Checked by | Judge |
 |---|---|---|---|
-| Frame, sync and interrupt timing | ● | `ct3`, `hsint` | CT3 |
+| Frame, sync and interrupt timing | ● | `ct3`, `hsint`, `border` | CT3 |
 | Timer | ● | `gimetimer`, `ct3` | CT3, upstream |
 | Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
 | Other memory sizes | — | | |

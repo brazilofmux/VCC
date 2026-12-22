@@ -10321,6 +10321,8 @@ void GimeGpu::SetGimeVres(unsigned char vres)
 #endif
 }
 
+extern double CoCoRasterClock();
+
 void GimeGpu::SetGimeHorzOffset(unsigned char data)
 {
 #if USE_GIME_LINELOG
@@ -10332,7 +10334,11 @@ void GimeGpu::SetGimeHorzOffset(unsigned char data)
 	}
 	else
 	{
+#if USE_NEWTIMING
 		NewHoffset = (data << 1);
+#else
+		mHoffsets.push_back({ CoCoRasterClock(), (unsigned char)(data << 1) });
+#endif
 		ModeUpdate([=]()
 		{
 			HorzOffsetReg = data;
@@ -10526,8 +10532,6 @@ void GimeGpu::PushLineUpdate(UpdateFunction func)
 }
 #else // !USE_NEWTIMING
 
-extern double CoCoRasterClock();
-
 //
 // Push raster update to the log to be applied whilst drawing the raster.
 //
@@ -10544,7 +10548,18 @@ void GimeGpu::BeginLineLog()
 {
 	if (!mImmediate) return;
 	mImmediate = false;
-	NewHoffset = Hoffset;
+}
+
+//
+// The GIME reads the horizontal offset once a line, 8 clocks before the left
+// edge of the picture. Take the last one written by then in the line just run.
+//
+void GimeGpu::LatchHoffset()
+{
+	auto next = mHoffsets.begin();
+	while (next != mHoffsets.end() && next->first < mLeftEdge - 8)
+		Hoffset = (next++)->second;
+	mHoffsets.erase(mHoffsets.begin(), next);
 }
 
 //
@@ -10554,7 +10569,8 @@ void GimeGpu::BeginLineLog()
 void GimeGpu::NextLineLog()
 {
 	auto& log = mCpuLine.Data;
-	Hoffset = NewHoffset;
+	for (auto& e : mHoffsets)
+		e.first -= CLK_LINE;
 	if (log.empty()) return;
 	while (mCpuLine.Index < log.size() && log[mCpuLine.Index].first < CLK_LINE)
 		log[mCpuLine.Index++].second();
@@ -10576,7 +10592,9 @@ void GimeGpu::EndLineLog()
 	mCpuLine.Data.clear();
 	mCpuLine.Index = 0;
 	mCpuLine.Pending = false;
-	Hoffset = NewHoffset;
+	if (!mHoffsets.empty())
+		Hoffset = mHoffsets.back().second;
+	mHoffsets.clear();
 	mImmediate = true;
 }
 #endif // !USE_NEWTIMING
@@ -10769,6 +10787,9 @@ void GimeGpu::GimeReset()
 #endif
 	CC2Offset=0;
 	Hoffset=0;
+#if USE_GIME_LINELOG && !USE_NEWTIMING
+	mHoffsets.clear();
+#endif
 	VerticalOffsetRegister=0;
 #if USE_NEWTIMING
 	mTimerCount = 0;

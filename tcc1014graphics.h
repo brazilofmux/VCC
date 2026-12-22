@@ -217,6 +217,7 @@ struct GimeGpu
 #if USE_GIME_LINELOG && !USE_NEWTIMING
 	// log changes while lines are drawn, see coco3.cpp
 	void BeginLineLog();
+	void LatchHoffset();
 	void NextLineLog();
 	void EndLineLog();
 #endif
@@ -358,6 +359,7 @@ private:
 	int mClockVSyncFall = 0;	// vsync fall time from last hsync fall
 	int mClockHSync = 0;		// hsync (gime)
 	int mLeftEdge = 0;			// pixels to left screen edge
+	std::vector<std::pair<double, unsigned char>> mHoffsets;	// written, not yet read by the GIME
 	int mRightEdge = 0;			// pixels to right screen edge
 	int mLeftDraw = 0;			// offset from real pixel to left screen edge
 	bool mImmediate = true;		// changes apply as made, not logged

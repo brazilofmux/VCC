@@ -453,6 +453,7 @@ GimeGpu gGimeGpu;
 static constexpr int kEarliestFieldSync = 157;
 static double gFieldSyncNanos = 0;		// position in the line, as last aimed
 static bool gGimeVsyncAimed = false;
+static bool gGimeVsyncDone = false;		// has been this frame
 
 static void OnFieldSync()
 {
@@ -464,8 +465,10 @@ static void OnFieldSync()
 
 static void OnGimeVsync()
 {
-	if (gGimeVsyncAimed)
-		GimeAssertVertInterupt();
+	if (!gGimeVsyncAimed)
+		return;
+	gGimeVsyncDone = true;
+	GimeAssertVertInterupt();
 }
 
 static void ScheduleAt(int id, double nanos)
@@ -482,6 +485,7 @@ static void AimFieldSync()
 
 	const int line = 7 + gGimeGpu.TopOffScreen + gGimeGpu.TopBoarder + gGimeGpu.LinesperScreen;
 	gGimeVsyncAimed = false;
+	gGimeVsyncDone = false;
 	ScheduleAt(evtGimeVsync, line * NanosPerLine + kEarliestFieldSync * NanosPerClock);
 }
 
@@ -489,6 +493,27 @@ static void AimGimeVsync()
 {
 	gGimeVsyncAimed = true;
 	ScheduleAt(evtGimeVsync, GimeFieldSyncClock() * NanosPerClock);
+}
+
+// The vertical border lasts from the GIME's vertical interrupt to the same
+// place in the line the picture starts on. The position is looked at as well
+// as the event: with the interrupt disabled a block can run past that point
+// before the event is aimed.
+bool CoCoInVertBorder()
+{
+	const double now = gFrameLines * 912.0 + CoCoRasterClock();
+	const int top = 7 + gGimeGpu.TopOffScreen + gGimeGpu.TopBoarder;
+	const int clock = GimeFieldSyncClock();
+	return gGimeVsyncDone || now < top * 912 + clock ||
+	       now >= (top + gGimeGpu.LinesperScreen) * 912 + clock;
+}
+
+// The horizontal border lasts from the right edge of the picture to 8 clocks
+// before the left edge on the next line.
+bool CoCoInHorzBorder()
+{
+	const double now = fmod(CoCoRasterClock(), 912);
+	return now >= GimeHsyncIrqClock() || now < GimeLeftEdgeClock() - 8;
 }
 
 void UpdateAudio()
@@ -584,6 +609,9 @@ static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), bool
 	gGimeGpu.BeginLineLog();
 #endif
 	HLINE();
+#if USE_GIME_LINELOG
+	gGimeGpu.LatchHoffset();
+#endif
 	gGimeGpu.BeginDrawing();
 	if (picture && st->LineCounter == 0)
 		gGimeGpu.BeginPicture();
@@ -664,6 +692,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		offScreen = 0;
 		gGimeGpu.BeginLineLog();
 		HLINE();
+		gGimeGpu.LatchHoffset();
 		gGimeGpu.NextLineLog();
 	}
 #endif
