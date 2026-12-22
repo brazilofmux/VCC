@@ -106,6 +106,8 @@ static unsigned char CyclestoSettle=SETTLETIME;
 static unsigned char CyclesperStep=STEPTIME;
 static unsigned char MSectorFlag=0;
 static unsigned char LostDataFlag=0;
+static bool WaitForId = false;		// READ ADDRESS: the next ID field is still to come
+static unsigned char IdAtCommand = 0;	// the sector under the head when it was sent
 static int ExecTimeWaiter=0;
 static long TransferBufferIndex=0;
 static long TransferBufferSize=0;
@@ -743,6 +745,15 @@ long ReadTrack (	unsigned char Side,		//0 or 1
 	return BytesRead;
 }
 
+// ID of the sector under the head, from the disk's position (one turn = INDEXTIME lines)
+static unsigned char SectorUnderHead()
+{
+	unsigned int Sectors = gVirtualDrive[CurrentDisk].Sectors;
+	if (Sectors == 0)
+		Sectors = 18;
+	return gVirtualDrive[CurrentDisk].FirstSector + (IndexCounter * Sectors / INDEXTIME) % Sectors;
+}
+
 //This gets called at the end of every scan line so the controller has acurate timing.
 // Does the FDC currently need its per-scanline PingFdc tick? Motor
 // state only changes in DecodeControlReg (a port write), so the host
@@ -886,7 +897,8 @@ hsync_clock++;
 		case READSECTORM:	
 			if (IOWaiter>WAITTIME)
 			{
-				LostDataFlag=1;
+				if (TransferBufferSize == 0 || TransferBufferIndex < TransferBufferSize)	// bytes really missed
+					LostDataFlag = 1;
 				GetBytefromSector();
 			}
 		break;
@@ -903,10 +915,19 @@ hsync_clock++;
 		break;
 
 		case READADDRESS:
+			if (WaitForId)
+			{
+				IOWaiter = 0;
+				if (SectorUnderHead() == IdAtCommand)
+					break;
+				WaitForId = false;
+				StatusReg |= DRQ;
+			}
 			if (IOWaiter>WAITTIME)
 			{
-				LostDataFlag=1;
-				GetBytefromAddress ();	
+				if (TransferBufferSize == 0 || TransferBufferIndex < TransferBufferSize)	// bytes really missed
+					LostDataFlag = 1;
+				GetBytefromAddress();
 			}
 		break;
 
@@ -916,7 +937,8 @@ hsync_clock++;
 		case READTRACK:
 			if (IOWaiter>WAITTIME)
 			{
-				LostDataFlag=1;
+				if (TransferBufferSize == 0 || TransferBufferIndex < TransferBufferSize)	// bytes really missed
+					LostDataFlag = 1;
 				GetBytefromTrack();
 			}
 		break;
@@ -1016,7 +1038,10 @@ void DispatchCommand(unsigned char Tmp)
 //			MessageBox(0,"Hitting Get Address","Ok",0);
 			SetType3Flags(Tmp);
 			TransferBufferIndex=0;
-			StatusReg= BUSY | DRQ;
+			// It returns the next ID field to pass, so each command gives a new one
+			IdAtCommand = SectorUnderHead();
+			WaitForId = gVirtualDrive[CurrentDisk].FileHandle != nullptr && gVirtualDrive[CurrentDisk].Sectors > 1;
+			StatusReg = WaitForId ? BUSY : BUSY | DRQ;
 			GetBytefromDisk=&GetBytefromAddress;
 			ExecTimeWaiter=1;
 			IOWaiter=0;
@@ -1081,6 +1106,8 @@ unsigned char GetBytefromSector ()
 		RetVal=TransferBuffer[TransferBufferIndex++];
 		StatusReg= BUSY | DRQ;
 		IOWaiter=0;
+		if (TransferBufferIndex >= TransferBufferSize)	// last byte read: DRQ drops, still busy
+			StatusReg = BUSY;
 //		WriteLog("Transfering 1 Byte",0);
 	}
 	else
@@ -1103,6 +1130,9 @@ unsigned char GetBytefromAddress ()
 	unsigned char RetVal=0;
 	unsigned short Crc=0;
 
+	if (WaitForId)
+		return 0;
+
 	if (TransferBufferSize == 0)
 	{
 		switch (gVirtualDrive[CurrentDisk].ImageType)
@@ -1112,7 +1142,8 @@ unsigned char GetBytefromAddress ()
 			case OS9:
 				TransferBuffer[0]= gVirtualDrive[CurrentDisk].HeadPosition;
 				TransferBuffer[1]= gVirtualDrive[CurrentDisk].Sides;
-				TransferBuffer[2]= IndexCounter/176;
+				//TransferBuffer[2]= IndexCounter/176;
+				TransferBuffer[2] = SectorUnderHead();
 				TransferBuffer[3]= gVirtualDrive[CurrentDisk].SectorSize;
 				TransferBuffer[4]= (Crc >> 8);	
 				TransferBuffer[5]= (Crc & 0xFF);
@@ -1122,7 +1153,8 @@ unsigned char GetBytefromAddress ()
 			case DMK:
 				TransferBuffer[0]= gVirtualDrive[CurrentDisk].HeadPosition; //CurrentSector.Track; not right need to get from image
 				TransferBuffer[1]= gVirtualDrive[CurrentDisk].Sides;
-				TransferBuffer[2]= IndexCounter/176;
+				//TransferBuffer[2]= IndexCounter/176;
+				TransferBuffer[2] = SectorUnderHead();
 				TransferBuffer[3]= IndexCounter/176; //gVirtualDrive[CurrentDrive].SectorSize;
 				Crc = 0;//CurrentSector.CRC;
 				TransferBuffer[4]= (Crc >> 8);	
@@ -1144,6 +1176,8 @@ unsigned char GetBytefromAddress ()
 		RetVal=TransferBuffer[TransferBufferIndex++];
 		StatusReg= BUSY | DRQ;
 		IOWaiter=0;
+		if (TransferBufferIndex >= TransferBufferSize)	// last byte read: DRQ drops, still busy
+			StatusReg = BUSY;
 	}
 	else
 	{
@@ -1180,6 +1214,8 @@ unsigned char GetBytefromTrack ()
 		RetVal=TransferBuffer[TransferBufferIndex++];
 		StatusReg= BUSY | DRQ;
 		IOWaiter=0;
+		if (TransferBufferIndex >= TransferBufferSize)	// last byte read: DRQ drops, still busy
+			StatusReg = BUSY;
 	}
 	else
 	{

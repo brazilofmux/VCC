@@ -232,6 +232,11 @@ void GimeGpu::VBlank()
 	else if (mLineCount == 7 + TopOffScreen + TopBoarder + LinesperScreen)
 	{
 		GimeAssertVertInterupt();
+		InVBlank = true;
+	}
+	else if (mLineCount == 7 + TopOffScreen + TopBoarder)
+	{
+		InVBlank = false;
 	}
 }
 
@@ -244,7 +249,8 @@ void GimeGpu::HSyncQueueEvents(int offset)
 	// queue next hsync fall, rise and gime hsync interrupt
 	gEvents.Queue(CLK_LINE, [=]() { HSyncFall(); });
 	gEvents.Queue(CLK_HSYNC, [=]() { HSYNC(1); });
-	gEvents.Queue(mClockHSync, [=]() { GimeAssertHorzInterupt(); });
+	gEvents.Queue(mLeftEdge - 8, [=]() { Hoffset = NewHoffset; InHBlank = false; });
+	gEvents.Queue(mClockHSync, [=]() { InHBlank = true; GimeAssertHorzInterupt(); });
 	gEvents.Queue(mClockVSyncFall, [=]() { VBlank(); });
 }
 
@@ -9970,8 +9976,6 @@ case 192+63: //Bpp=3 Sr=15
 			}
 		}
 	}
-	Hoffset = NewHoffset;
-
 #endif
 }
 // END of 32 Bit render loop *****************************************************************************************
@@ -10773,6 +10777,8 @@ void GimeGpu::GimeReset()
 	mFrameFinished = false;
 	mLineCount = 0;
 	mCpuLine.Index = 0;
+	InVBlank = false;
+	InHBlank = false;
 	if (mHSync || mVSync)
 	{
 		gGimeGpu.BeginCpuLine();
