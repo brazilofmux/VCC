@@ -10647,7 +10647,7 @@ void GimeGpu::SetupDisplay()
 #if !USE_NEWTIMING
 		BoarderChange=3;
 #endif
-		NewStartofVidram= (512*CC2Offset)+(VerticalOffsetRegister & 0xE0FF)*8; 
+		NewStartofVidram= (512*CC2Offset)+(VerticalOffsetRegister & 0xE03F)*8; 
 		GraphicsMode=( CC2VDGPiaMode & 16 )>>4; //PIA Set on graphics clear on text
 		VresIndex=0;
 		LinesperRow= CC2LinesperRow[CC2VDGMode];
