@@ -8890,7 +8890,7 @@ static unsigned short EA_Fn_IWPreDec(unsigned short* reg, unsigned short operand
 { W_REG -= 2; CycleCounter += 4; return MemRead16(W_REG); }
 
 static unsigned short EA_Fn_IExt(unsigned short* reg, unsigned short operand)
-{ CycleCounter += 8; return MemRead16(operand); }
+{ CycleCounter += NatEmuCycles54; return MemRead16(operand); }
 
 // Dispatch table indexed by EAMode enum
 static EACalcFunc EACalcTable[EA_MODE_COUNT] = {
@@ -9177,7 +9177,7 @@ static unsigned short CalculateEA(unsigned char postbyte)
 		case 31: // extended indirect
 			ea = IMMADDRESS(PC_REG);
 			ea = MemRead16(ea);
-			CycleCounter += 8;
+			CycleCounter += NatEmuCycles54;
 			PC_REG += 2;
 			break;
 

@@ -3963,7 +3963,7 @@ static unsigned short CalculateEA(unsigned char postbyte)
 		case 31: //11111
 			ea=MemFetch16(pc.Reg);
 			ea=MemRead16(ea);
-			CycleCounter+=8;
+			CycleCounter+=5;
 			pc.Reg+=2;
 			break;
 

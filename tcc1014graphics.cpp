@@ -10460,6 +10460,7 @@ void GimeGpu::SetGimeVres(unsigned char vres)
 }
 
 extern double CoCoRasterClock();
+extern double CoCoCycleClocks();
 
 void GimeGpu::SetGimeHorzOffset(unsigned char data)
 {
@@ -10475,7 +10476,7 @@ void GimeGpu::SetGimeHorzOffset(unsigned char data)
 #if USE_NEWTIMING
 		NewHoffset = (data << 1);
 #else
-		mHoffsets.push_back({ CoCoRasterClock(), (unsigned char)(data << 1) });
+		mHoffsets.push_back({ CoCoRasterClock() + CoCoCycleClocks(), (unsigned char)(data << 1) });
 #endif
 		ModeUpdate([=]()
 		{
@@ -10692,13 +10693,13 @@ void GimeGpu::BeginLineLog()
 }
 
 //
-// The GIME reads the horizontal offset once a line, 8 clocks before the left
-// edge of the picture. Take the last one written by then in the line just run.
+// The GIME reads the horizontal offset once a line, just before the left edge
+// of the picture. Take the last one written by then in the line just run.
 //
 void GimeGpu::LatchHoffset()
 {
 	auto next = mHoffsets.begin();
-	while (next != mHoffsets.end() && next->first < mLeftEdge - 8)
+	while (next != mHoffsets.end() && next->first < mLeftEdge - GimeTiming::HoffsetLead)
 		Hoffset = (next++)->second;
 	mHoffsets.erase(mHoffsets.begin(), next);
 }

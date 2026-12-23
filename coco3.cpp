@@ -383,6 +383,13 @@ double CoCoRasterClock()
 	return (gRasterNanos + AccessNanos()) / NanosPerClock;
 }
 
+// The length of a CPU cycle in the same clocks. An access is on the last cycle
+// of its instruction, and a write is done at the end of it.
+double CoCoCycleClocks()
+{
+	return 1 / CyclesPerNano / NanosPerClock;
+}
+
 // Bring the sync state up to date before a guest access to it.
 void CoCoLineObserve()
 {

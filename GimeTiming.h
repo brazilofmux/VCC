@@ -46,9 +46,14 @@ constexpr int HsyncRise = 10 * CountClocks;
 constexpr int LeftEdge(bool wide) { return wide ? 185 : 247; }
 constexpr int RightEdge(bool wide) { return LeftEdge(wide) + (wide ? 640 : 512); }
 
-// The left border ends, and the horizontal offset is read, one count before
-// the picture (measured).
+// The left border ends one count before the picture (measured).
 constexpr int LeftBorderEnd(bool wide) { return LeftEdge(wide) - CountClocks; }
+
+// A horizontal offset counts for the line if its write ends this long before
+// the picture. Both chips take it "about 3 cycles before the first visible
+// pixel" (Luc Dion); on a 1987 GSCR6 and GSCR6D (Daniel Spears) put it between
+// 21 and 27.
+constexpr int HoffsetLead = 24;
 
 // Where field sync falls and rises, and the vertical border interrupt comes,
 // in their lines. Hres is $FF99 bits 4-2, with bit 0 clear in CoCo 1/2 modes
