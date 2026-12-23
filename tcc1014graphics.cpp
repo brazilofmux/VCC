@@ -19,6 +19,7 @@ This file is part of VCC (Virtual Color Computer).
 #include <vcc/util/host_services.h>
 #include "BuildConfig.h"
 #include "defines.h"
+#include "GimeTiming.h"
 #include "tcc1014graphics.h"
 #include "tcc1014registers.h"
 #include "gimex.h"
@@ -10486,21 +10487,15 @@ void GimeGpu::InvalidateBoarder()
 void GimeGpu::SetLinesperScreen(unsigned char Lines)
 {
 	Lines = (Lines & 3);
-	LinesperScreen = Lpf[Lines];
-	TopBoarder = VcenterTable[Lines];
-	// LPF=10 is broken on the original GIME; GIME-X implements it as 210 lines
-	// (per Super Extended BASIC Unravelled).
-	if (Lines == 2 && GimeXEnabled())
-	{
-		LinesperScreen = 210;
-		TopBoarder = 16;
-	}
+	TopOffScreen = TopOffScreenTable[Lines];
+	const GimeTiming::PictureLines picture = GimeTiming::PictureFor(Lines, false, GimeXEnabled());
+	LinesperScreen = picture.end - picture.first;
+	TopBoarder = picture.first - 7 - TopOffScreen;
 #if USE_NEWTIMING
 	BottomBoarder = (LINESPERSCREEN - 24) - (TopBoarder + LinesperScreen);
 #else
 	BottomBoarder = 239 - (TopBoarder + LinesperScreen);
 #endif
-	TopOffScreen = TopOffScreenTable[Lines];
 	BottomOffScreen = BottomOffScreenTable[Lines];
 }
 
@@ -10811,7 +10806,7 @@ void GimeGpu::SetupDisplay()
 }
 	if(!UserFlipped) ColorInvert= (CC3Vmode & 32)>>5;
 	SetLinesperScreen(VresIndex);
-	VertCenter = TopBoarder;	// == VcenterTable[VresIndex], except GIME-X 210 lines
+	VertCenter = TopBoarder;
 	assert(Bpp >= 0 && Bpp < sizeof(CCPixelsperByte));
 	PixelsperLine= BytesperRow*CCPixelsperByte[Bpp];
 	PixelsperByte=CCPixelsperByte[Bpp];
@@ -10848,19 +10843,13 @@ void GimeGpu::SetupDisplay()
 	NewStartofVidram =(NewStartofVidram & VidMask)+DistoOffset; //DistoOffset for 2M configuration
 	MasterMode= (GraphicsMode <<7) | (CompatMode<<6)  | ((Bpp & 3)<<4) | (Stretch & 15);
 #if USE_GIME_LINELOG
-	auto hres = ((CC3Vres >> 2) & 7);
-	auto hr2 = (hres >> 2) & 1;
-	auto hr0 = hres & 1;
-	if (CompatMode) hr0 = 0; // no 40/80 column in coco mode, so bit ignored.
-	static int vsync[] = { 225, 221, 161, 157, 227, 227, 163, 163 };
-	static int bp[] = { 61, 57, 63, 63 };
-	static int lb[] = { 106, 110, 44, 48, 104, 104, 42, 42 };
-	mClockVSyncFall = vsync[hr2 * 4 + hr0 * 2 + GraphicsMode];
-	auto sync_bp = 80 + bp[hr2 * 2 + GraphicsMode];
-	mLeftEdge = sync_bp + lb[hr2 * 4 + hr0 * 2 + GraphicsMode];
-	mRightEdge = mLeftEdge + (hr0 ? 640 : 512);
+	const int hres = (CC3Vres >> 2) & (CompatMode ? 6 : 7);	// no 40/80 columns in CoCo 2 mode
+	const bool wide = hres & 1;
+	mClockVSyncFall = GimeTiming::FieldSyncClock(hres, GraphicsMode != 0);
+	mLeftEdge = GimeTiming::LeftEdge(wide);
+	mRightEdge = GimeTiming::RightEdge(wide);
 	mClockHSync = mRightEdge;
-	mLeftDraw = hr0 ? mLeftEdge : (mLeftEdge - 64);
+	mLeftDraw = wide ? mLeftEdge : (mLeftEdge - 64);
 	mLeftDraw -= 16; // 1 clock
 #endif
 }

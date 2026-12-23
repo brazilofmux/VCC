@@ -24,6 +24,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "gimex.h"
 #include "tcc1014graphics.h"
 #include "coco3.h"
+#include "GimeTiming.h"
 #include "hd6309.h"
 #include "keyboard.h"
 #include "Vcc.h"
@@ -78,35 +79,29 @@ bool GimeVsyncIrqArmed()
 	return ((GimeRegisters[0x92] | GimeRegisters[0x93]) & GIME_INTR_VSYNC) != 0;
 }
 
-// Clocks (912 to a line) from the hsync fall to the GIME horizontal
-// interrupt, at the right edge of the active area: 512 wide, or 640 with
-// HRES bit 0 set outside CoCo 2 mode. The same values as mClockHSync in
-// GimeGpu::SetupDisplay, but taken from the registers: the display state
-// lags them while a line is logged, and timing must not depend on drawing.
+// The timing that depends on the video mode, for the mode in the registers.
+// GimeGpu::SetupDisplay asks for the same of the mode being drawn: that lags
+// the registers while a line is logged, and timing must not depend on drawing.
+static bool WidePicture()
+{
+	return !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
+}
+
+// The GIME horizontal interrupt is at the right edge of the picture.
 int GimeHsyncIrqClock()
 {
-	const bool wide = !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
-	return wide ? 825 : 759;
+	return GimeTiming::RightEdge(WidePicture());
 }
 
-// Clocks from the hsync fall to the left edge of the active area, the same
-// as mLeftEdge in GimeGpu::SetupDisplay, from the registers as above.
-int GimeLeftEdgeClock()
+int GimeLeftBorderEnd()
 {
-	const bool wide = !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
-	return wide ? 825 - 640 : 759 - 512;
+	return GimeTiming::LeftBorderEnd(WidePicture());
 }
 
-// Clocks from the start of a line to where field sync falls or rises, and to
-// the GIME vertical interrupt. Measured by upstream for each HRES and mode;
-// see BeginCpuLine.
 int GimeFieldSyncClock()
 {
-	static const int clocks[] = { 225, 221, 161, 157, 227, 227, 163, 163 };
-	const int hres = (GimeRegisters[0x99] >> 2) & 7;
-	const int wide = (GimeRegisters[0x90] & 0x80) ? 0 : hres & 1;
-	const int graphics = GimeRegisters[0x98] >> 7;
-	return clocks[(hres >> 2) * 4 + wide * 2 + graphics];
+	const int hres = (GimeRegisters[0x99] >> 2) & (WidePicture() ? 7 : 6);
+	return GimeTiming::FieldSyncClock(hres, (GimeRegisters[0x98] & 0x80) != 0);
 }
 
 //

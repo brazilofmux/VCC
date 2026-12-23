@@ -22,8 +22,8 @@ This file is part of VCC (Virtual Color Computer).
 #include "Event.h"
 #include <vector>
 
-static unsigned char Lpf[4]={192,199,225,225}; // 2 is really undefined but I gotta put something here.
-static unsigned char VcenterTable[4] = { 25,19,8,8 };
+// Lines above and below the window, by height setting: it is centred on the
+// picture. The rest of the frame's geometry is in GimeTiming.h.
 static unsigned char TopOffScreenTable[4] = { 11,15,11,11 };
 static unsigned char BottomOffScreenTable[4] = { 5,1,5,5 };
 
@@ -70,8 +70,7 @@ struct GimeGpu
 	unsigned int RowAddress = 0;	// video memory address of the row being drawn
 	unsigned int RowLine = 0;		// line within that row
 	int PictureTop = 0;				// where this frame's picture was begun,
-	int PictureLines = 0;			// its height, once it has ended,
-	int PictureStart = 0;			// and the line of the frame it began on
+	int PictureLines = 0;			// and its height, once it has ended
 	unsigned char VertScroll = 0;
 	unsigned char UnderlineRow = 0;
 	unsigned int BoarderColor32 = 0;
@@ -122,28 +121,16 @@ struct GimeGpu
 	// The GIME walks through video memory: it moves on by the pitch of the
 	// moment after the last line of each row. So a mode change part way down
 	// the screen leaves the rows above it alone.
-	void BeginPicture()
+	void BeginPicture(int top)
 	{
-		PictureTop = VertCenter;
+		PictureTop = top;
 		PictureLines = LinesperScreen;
-		PictureStart = TopOffScreen + TopBoarder;
 		StartofVidram = NewStartofVidram;
 		const unsigned int scroll = CompatMode == 0 ? VertScroll : 0;
 		RowLine = scroll % LinesperRow;
 		RowAddress = StartofVidram;
 		if ((CC3Vmode & 7) != 7)
 			RowAddress += (scroll / LinesperRow) * RowPitch();
-	}
-
-	// The picture ends on a line fixed by the height set at the time, not
-	// after a number of lines: changing from 200 lines to 192 part way down
-	// takes 5 off the bottom (checked on a real CoCo 3).
-	bool PictureEnded(int lines)
-	{
-		if (PictureStart + lines < TopOffScreen + TopBoarder + LinesperScreen)
-			return false;
-		PictureLines = lines;
-		return true;
 	}
 
 	void NextPictureLine()

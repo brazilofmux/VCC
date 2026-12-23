@@ -20,6 +20,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "stdio.h"
 #include <math.h>
 #include <atomic>
+#include <algorithm>
 #include "defines.h"
 #include "BuildConfig.h"
 #include "tcc1014graphics.h"
@@ -41,6 +42,8 @@ This file is part of VCC (Virtual Color Computer).
 #include "config.h"
 #include "tcc1014mmu.h"
 #include "EventHeap.h"
+#include "GimeTiming.h"
+#include "gimex.h"
 #include "CommandQueue.h"
 #include "Event.h"
 
@@ -206,7 +209,7 @@ static void CPUCutSlice()
 
 static double EdgeNanos(int edge)
 {
-	static const double hsyncNanos = 80 * NanosPerClock;
+	static const double hsyncNanos = GimeTiming::HsyncRise * NanosPerClock;
 	return (edge >> 1) * NanosPerLine + ((edge & 1) ? hsyncNanos : 0.0);
 }
 
@@ -455,7 +458,6 @@ GimeGpu gGimeGpu;
 // in the line after the picture. Where that is depends on the mode, so each
 // event is aimed as its line starts. Until then it waits at the earliest it
 // can be, so that no block runs past it (SetSliceSlack).
-static constexpr int kEarliestFieldSync = 157;
 static double gFieldSyncNanos = 0;		// position in the line, as last aimed
 static bool gGimeVsyncAimed = false;
 static bool gGimeVsyncDone = false;		// has been this frame
@@ -464,8 +466,9 @@ static void OnFieldSync()
 {
 	gFieldSyncLow = !gFieldSyncLow;
 	VSYNC(gFieldSyncLow ? 0 : 1);
-	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? 4 * NanosPerLine :
-		(LINESPERSCREEN - 4) * NanosPerLine + kEarliestFieldSync * NanosPerClock - gFieldSyncNanos);
+	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? GimeTiming::FieldSyncLines * NanosPerLine :
+		(LINESPERSCREEN - GimeTiming::FieldSyncLines) * NanosPerLine +
+		GimeTiming::EarliestFieldSync * NanosPerClock - gFieldSyncNanos);
 }
 
 static void OnGimeVsync()
@@ -482,16 +485,24 @@ static void ScheduleAt(int id, double nanos)
 	eventHeap.SetEnabled(id, true);
 }
 
+static GimeTiming::GimeFrame gFrame;		// picture or border
+
+// First and last line of the picture, as the height is set now.
+static GimeTiming::PictureLines PictureSetting()
+{
+	return GimeTiming::PictureFor(gGimeGpu.VresIndex, false, GimeXEnabled());
+}
+
 static void AimFieldSync()
 {
 	gFieldSyncLow = false;
 	gFieldSyncNanos = GimeFieldSyncClock() * NanosPerClock;
 	ScheduleAt(evtFieldSync, gFieldSyncNanos);
 
-	const int line = 7 + gGimeGpu.TopOffScreen + gGimeGpu.TopBoarder + gGimeGpu.LinesperScreen;
+	const int line = PictureSetting().end;
 	gGimeVsyncAimed = false;
 	gGimeVsyncDone = false;
-	ScheduleAt(evtGimeVsync, line * NanosPerLine + kEarliestFieldSync * NanosPerClock);
+	ScheduleAt(evtGimeVsync, line * NanosPerLine + GimeTiming::EarliestFieldSync * NanosPerClock);
 }
 
 static void AimGimeVsync()
@@ -507,18 +518,18 @@ static void AimGimeVsync()
 bool CoCoInVertBorder()
 {
 	const double now = gFrameLines * 912.0 + CoCoRasterClock();
-	const int top = 7 + gGimeGpu.TopOffScreen + gGimeGpu.TopBoarder;
+	const GimeTiming::PictureLines picture = PictureSetting();
 	const int clock = GimeFieldSyncClock();
-	return gGimeVsyncDone || now < top * 912 + clock ||
-	       now >= (top + gGimeGpu.LinesperScreen) * 912 + clock;
+	return gGimeVsyncDone || now < picture.first * 912 + clock ||
+	       now >= picture.end * 912 + clock;
 }
 
-// The horizontal border lasts from the right edge of the picture to 8 clocks
+// The horizontal border lasts from the right edge of the picture to just
 // before the left edge on the next line.
 bool CoCoInHorzBorder()
 {
 	const double now = fmod(CoCoRasterClock(), 912);
-	return now >= GimeHsyncIrqClock() || now < GimeLeftEdgeClock() - 8;
+	return now >= GimeHsyncIrqClock() || now < GimeLeftBorderEnd();
 }
 
 void UpdateAudio()
@@ -608,7 +619,7 @@ static void RunBlankLines(SystemState* st, int count)
 }
 
 // Run one line and draw it.
-static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), bool picture = false)
+static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), int pictureRow = -1)
 {
 #if USE_GIME_LINELOG
 	gGimeGpu.BeginLineLog();
@@ -618,8 +629,9 @@ static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), bool
 	gGimeGpu.LatchHoffset();
 #endif
 	gGimeGpu.BeginDrawing();
+	const bool picture = pictureRow >= 0;
 	if (picture && st->LineCounter == 0)
-		gGimeGpu.BeginPicture();
+		gGimeGpu.BeginPicture(pictureRow);
 	(gGimeGpu.*draw)(st);
 	gGimeGpu.EndDrawing();
 	if (picture)
@@ -683,11 +695,13 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	// The frame begins with the line field sync falls in: four blank lines
 	// while it is low and three after it rises.
 	gFrameLines = 0;
+	gFrame.Begin();
 	AimFieldSync();
 	RunBlankLines(RFState, 7);
 
 	// Top Border actually begins here, but is offscreen
 	int offScreen = gGimeGpu.TopOffScreen;
+	const int firstVisible = 7 + offScreen;
 #if USE_GIME_LINELOG
 	// Log the last line before the visible ones too: a block can run past
 	// its end, and those writes belong to the first line drawn.
@@ -720,38 +734,47 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	const bool skipDraw = (FrameCounter % RFState->FrameSkip) != 0 ||
 	                      EmuState.Debugger.IsHalted();
 
-	// Visible Top Border begins here. (Remove 4 lines for centering)
+	// The 240 visible lines. The picture can start and end on any of them, as
+	// the height is set by then: the window stays put, not the picture.
+	const int visibleEnd = firstVisible + 239;
+	int pictureTop = 0;		// rows of the window
+	int row = 0;		// lines since the picture or border began
 	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenTopBorder, 0);
-	if (skipDraw)
-		RunBlankLines(RFState, gGimeGpu.TopBoarder);
-	else
-	for (RFState->LineCounter = 0; RFState->LineCounter < gGimeGpu.TopBoarder; RFState->LineCounter++)
-		DrawnLine(RFState, DrawTopBoarder[RFState->BitDepth]);
-
-	// Main Screen begins here: LPF = 192, 200 (actually 199), 225
-	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenRender, 0);
-	if (skipDraw)
-		RunBlankLines(RFState, gGimeGpu.LinesperScreen);
-	else
+	for (int line = firstVisible; line < visibleEnd; )
 	{
-		RFState->LineCounter = 0;
-		do
-			DrawnLine(RFState, UpdateScreen[RFState->BitDepth], true);
-		while (!gGimeGpu.PictureEnded(++RFState->LineCounter));
+		switch (gFrame.BeginLine(line, PictureSetting()))
+		{
+		case GimeTiming::GimeFrame::Edge::First:
+			RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenRender, 0);
+			pictureTop = line - firstVisible;
+			row = 0;
+			break;
+		case GimeTiming::GimeFrame::Edge::End:
+			// The GIME's vertical interrupt is here, at the end of the picture.
+			AimGimeVsync();
+			RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenBottomBorder, 0);
+			gGimeGpu.PictureLines = row;
+			row = 0;
+			break;
+		default:
+			break;
+		}
+		const int count = skipDraw ? (std::min)(GimeTiming::NextEdgeLine(line), visibleEnd) - line : 1;
+		RFState->LineCounter = row;
+		if (skipDraw)
+			RunBlankLines(RFState, count);
+		else if (gFrame.InPicture())
+			DrawnLine(RFState, UpdateScreen[RFState->BitDepth], pictureTop);
+		else if (gFrame.PictureDone())
+			DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
+		else
+			DrawnLine(RFState, DrawTopBoarder[RFState->BitDepth]);
+		row += count;
+		line += count;
 	}
+	RFState->LineCounter = row;
 
-	// The GIME's vertical interrupt is here, at the end of the picture.
-	AimGimeVsync();
-
-	// Bottom Border begins here.
-	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenBottomBorder, 0);
-	if (skipDraw)
-		RunBlankLines(RFState, gGimeGpu.BottomBoarder);
-	else
-	for (RFState->LineCounter=0;RFState->LineCounter < 239 - gGimeGpu.PictureTop - gGimeGpu.PictureLines;RFState->LineCounter++)
-		DrawnLine(RFState, DrawBottomBoarder[RFState->BitDepth]);
-
-	int bottomOffScreen = LINESPERSCREEN - gFrameLines;
+	int bottomOffScreen = LINESPERSCREEN - visibleEnd;
 #if USE_GIME_LINELOG
 	// The last visible row is the first of the offscreen lines.
 	if (!skipDraw && bottomOffScreen > 0)
@@ -1015,9 +1038,9 @@ _inline void CPUCycle(double NanosToRun)
 
 // GIME timer. The counter loads the value plus GimeTimerOffset() and counts scanlines just before each ends, or 4 clocks a
 // tick. In line mode the interrupt comes with the next hsync fall.
-constexpr int TIMER_LINE_COUNT_CLOCK = 912 - 16;
-constexpr int TIMER_RESTART_DELAY = 8;
-constexpr int TIMER_FAST_DELAY = 16;
+constexpr int TIMER_LINE_COUNT_CLOCK = GimeTiming::TimerLineClock;
+constexpr int TIMER_RESTART_DELAY = GimeTiming::TimerWriteDelay;
+constexpr int TIMER_FAST_DELAY = GimeTiming::TimerFastDelay;
 
 static double TimerPeriodNanos()
 {
