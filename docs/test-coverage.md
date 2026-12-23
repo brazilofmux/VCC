@@ -43,6 +43,7 @@ ourselves is worth more.
 | Palette and border changes mid-line | ● | `raster`, `hsint`, `ct3` | CT3, upstream |
 | Mode changes mid-frame | ● | `modesplt`, `rowtest` | a real CoCo 3 (Craig) |
 | Row heights and row addressing | ● | `rowtest`, `modesplt` | a real CoCo 3 (Craig) |
+| When the start address and vertical scroll are taken | ● | `startadr` | real 1986 and 1987 chips (Luc Dion) |
 | Vertical scroll register | ◐ | `rowtest` (a change part way down); the table itself is Craig's | a real CoCo 3 |
 | Artifact colors, composite | — | | |
 

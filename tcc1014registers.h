@@ -32,6 +32,8 @@ int GimeHsyncIrqClock();
 int GimeLeftBorderEnd();
 bool GimeVsyncIrqArmed();
 int GimeFieldSyncClock();
+unsigned int GimeStartAddress();
+unsigned char GimeVerticalScroll();
 void GimeAssertCartInterupt();
 unsigned char sam_read(unsigned char);
 void sam_write(unsigned char port, unsigned char data);

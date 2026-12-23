@@ -119,6 +119,7 @@ static int evtAudioSample = -1;
 static int evtGimeHsync = -1;
 static int evtFieldSync = -1;
 static int evtGimeVsync = -1;
+static int evtStartAddress = -1;
 static bool gFieldSyncLow = false;
 
 // True only while CPUExec runs inside CPUCycle, i.e. while the CPU's live
@@ -459,12 +460,34 @@ GimeGpu gGimeGpu;
 // event is aimed as its line starts. Until then it waits at the earliest it
 // can be, so that no block runs past it (SetSliceSlack).
 static double gFieldSyncNanos = 0;		// position in the line, as last aimed
+
+// What the GIME has taken for the picture, see GimeTiming.h.
+static unsigned int gStartAddress = 0;
+static unsigned char gVerticalScroll = 0;
+
+static void OnStartAddress()
+{
+	if (!sGime87)
+		gStartAddress = GimeStartAddress();
+	gVerticalScroll = GimeVerticalScroll();
+}
+
+// Call before a guest write to what they are taken from.
+void CoCoStartAddressObserve()
+{
+	if (!gInCpuSlice)
+		return;
+	eventHeap.FireIfDue(evtFieldSync, AccessNanos());
+	eventHeap.FireIfDue(evtStartAddress, AccessNanos());
+}
 static bool gGimeVsyncAimed = false;
 
 static void OnFieldSync()
 {
 	gFieldSyncLow = !gFieldSyncLow;
 	VSYNC(gFieldSyncLow ? 0 : 1);
+	if (sGime87 && !gFieldSyncLow)
+		gStartAddress = GimeStartAddress();
 	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? GimeTiming::FieldSyncLines * NanosPerLine :
 		(LINESPERSCREEN - GimeTiming::FieldSyncLines) * NanosPerLine +
 		GimeTiming::EarliestFieldSync * NanosPerClock - gFieldSyncNanos);
@@ -540,6 +563,8 @@ static GimeTiming::GimeFrame::Edge BeginFrameLine(int line)
 		AimGimeVsync();		// here, at the end of the picture
 	else
 		ExpectGimeVsync(line);
+	if (edge == GimeTiming::GimeFrame::Edge::First)
+		ScheduleAt(evtStartAddress, GimeFieldSyncClock() * NanosPerClock);
 	return edge;
 }
 
@@ -656,11 +681,18 @@ static void RunBlankLines(SystemState* st, int count)
 		HLINE();
 }
 
+static void BeginPicture(int row)
+{
+	gGimeGpu.BeginPicture(row, (gStartAddress & gGimeGpu.VidMask) + gGimeGpu.DistoOffset, gVerticalScroll);
+}
+
 // Run `count` lines that are not drawn. In the picture, the GIME goes on
 // through video memory all the same.
-static void RunHiddenLines(SystemState* st, int count)
+static void RunHiddenLines(SystemState* st, int count, bool begin = false)
 {
 	RunBlankLines(st, count);
+	if (begin)
+		BeginPicture(0);
 	if (gFrame.InPicture() && !EmuState.Debugger.IsHalted())
 		for (int i = 0; i < count; ++i)
 			gGimeGpu.NextPictureLine();
@@ -680,7 +712,7 @@ static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), int 
 	gGimeGpu.BeginDrawing();
 	const bool picture = pictureRow >= 0;
 	if (begin)
-		gGimeGpu.BeginPicture(pictureRow);
+		BeginPicture(pictureRow);
 	(gGimeGpu.*draw)(st);
 	gGimeGpu.EndDrawing();
 	if (picture)
@@ -814,11 +846,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		const int count = skipDraw ? (std::min)(GimeTiming::NextEdgeLine(line), visibleEnd) - line : 1;
 		RFState->LineCounter = row;
 		if (skipDraw)
-		{
-			if (begin)
-				gGimeGpu.BeginPicture(pictureTop);
-			RunHiddenLines(RFState, count);
-		}
+			RunHiddenLines(RFState, count, begin);
 		else
 		{
 			// Borders are only painted when they change.
@@ -1255,6 +1283,8 @@ void MiscReset()
 	UnxlatedTickCounter=0;
 	gTimerLoaded=0;
 	gFrame = {};
+	gStartAddress = 0;
+	gVerticalScroll = 0;
 //*************************
 	SoundInterupt=0;//PICOSECOND/44100;
 	NanosToSoundSample=SoundInterupt;
@@ -1273,6 +1303,7 @@ void MiscReset()
 	evtGimeHsync = eventHeap.Schedule("GIMEHsync", 0, 0, OnGimeHsync, false);
 	evtFieldSync = eventHeap.Schedule("FieldSync", 0, 0, OnFieldSync, false);
 	evtGimeVsync = eventHeap.Schedule("GIMEVsync", 0, 0, OnGimeVsync, false);
+	evtStartAddress = eventHeap.Schedule("StartAddress", 0, 0, OnStartAddress, false);
 	return;
 }
 

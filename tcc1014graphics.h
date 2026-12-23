@@ -71,7 +71,6 @@ struct GimeGpu
 	unsigned int RowLine = 0;		// line within that row
 	int PictureTop = 0;				// where this frame's picture was begun,
 	int PictureLines = 0;			// and its height, once it has ended
-	unsigned char VertScroll = 0;
 	unsigned char UnderlineRow = 0;
 	unsigned int BoarderColor32 = 0;
 	unsigned short BoarderColor16 = 0;
@@ -118,20 +117,7 @@ struct GimeGpu
 		return (HorzOffsetReg & 128) && BytesperRow <= 256 ? 256 : VPitch * ExtendedText;
 	}
 
-	// The GIME walks through video memory: it moves on by the pitch of the
-	// moment after the last line of each row. So a mode change part way down
-	// the screen leaves the rows above it alone.
-	void BeginPicture(int top)
-	{
-		PictureTop = top;
-		PictureLines = LinesperScreen;
-		StartofVidram = NewStartofVidram;
-		const unsigned int scroll = CompatMode == 0 ? VertScroll : 0;
-		RowLine = scroll % LinesperRow;
-		RowAddress = StartofVidram;
-		if ((CC3Vmode & 7) != 7)
-			RowAddress += (scroll / LinesperRow) * RowPitch();
-	}
+	void BeginPicture(int top, unsigned int start, unsigned char scrollReg);
 
 	// The borders need painting, on this frame and the next few.
 	void BoarderChanged()
@@ -190,7 +176,6 @@ struct GimeGpu
 	void SetGimeVdgMode(unsigned char VdgMode);
 	void SetGimeVdgMode2(unsigned char Vdgmode2);
 	void SetGimeVdgOffset(unsigned char Offset);
-	void SetVerticalScroll(unsigned char scroll);
 	void SetGimeVmode(unsigned char vmode);
 	void SetGimeVres(unsigned char vres);
 	void SetPaletteType();

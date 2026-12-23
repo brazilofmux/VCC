@@ -32,6 +32,7 @@ struct DisplayDetails
 #if !USE_NEWTIMING
 void SetClockSpeed(unsigned int Cycles);
 void CoCoClockSpeedWritten();
+void CoCoStartAddressObserve();
 #endif
 DisplayDetails GetDisplayDetails(const int clientWidth, const int clientHeight);
 void SetSndOutMode(unsigned char);

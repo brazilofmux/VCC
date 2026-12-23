@@ -1569,7 +1569,7 @@ bool MemoryWindow::DrawMemory(HDC hdc, LPCRECT clientRect)
 				memGpu.BytesperRow = columnRem;
 
 				// render 12 lines
-				memGpu.BeginPicture(memGpu.VertCenter);
+				memGpu.BeginPicture(memGpu.VertCenter, 0, 0);
 				for (int j = 0; j < pixelHeight; ++j)
 				{
 					memGpu.UpdateScreen32To(ramCache + lnum * dataWidth + m.viewPosX + columnPos, (unsigned int*)BackBuf.data, j, BackBuf.dataWidth, false);

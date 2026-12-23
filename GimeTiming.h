@@ -103,6 +103,13 @@ constexpr int NextEdgeLine(int line)
 	return FrameLines(false);
 }
 
+// The screen's start address is taken on the first line of the picture, where
+// the vertical border interrupt would be in that line, on the 1986. The 1987
+// takes it as field sync rises. Both take the vertical scroll as the 1986 does
+// the address. Measured by Luc Dion, in CPU cycles from waking at field sync:
+// the last write in time is at 2960 on the 1986, where the first line is 26
+// lines (2964 cycles) on, and at 452 on the 1987, field sync being 456 long.
+
 // The latch that says picture or border. It switches the border colour on,
 // makes the vertical border interrupt, and keeps the start address loaded.
 //

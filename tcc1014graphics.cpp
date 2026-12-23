@@ -10225,8 +10225,14 @@ void GimeGpu::SetVerticalOffsetRegister(unsigned short Register)
 	});
 }
 
-void GimeGpu::SetVerticalScroll(unsigned char scroll)
+// The picture begins on this row of the window, with the start address and the
+// vertical scroll ($FF9C) that the GIME has taken for it. From there it walks
+// through video memory: it moves on by the pitch of the moment after the last
+// line of each row. So a mode change part way down the screen leaves the rows
+// above it alone.
+void GimeGpu::BeginPicture(int top, unsigned int start, unsigned char scrollReg)
 {
+	// Lines scrolled off, by lines per row and $FF9C.
 	static const unsigned int vsc[8][16] = 
 	{ 
 		{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, // 1
@@ -10238,7 +10244,14 @@ void GimeGpu::SetVerticalScroll(unsigned char scroll)
 		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 8, 9, 10, 0 }, // 11
 		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }, // 16
 	};
-	ModeUpdate([=]() { VertScroll = vsc[CC3Vmode & 7][scroll & 0xF]; });
+	PictureTop = top;
+	PictureLines = LinesperScreen;
+	StartofVidram = start;
+	const unsigned int scroll = CompatMode == 0 ? vsc[CC3Vmode & 7][scrollReg & 0xF] : 0;
+	RowLine = scroll % LinesperRow;
+	RowAddress = StartofVidram;
+	if ((CC3Vmode & 7) != 7)
+		RowAddress += (scroll / LinesperRow) * RowPitch();
 }
 
 void GimeGpu::SetCompatMode(unsigned char Register)

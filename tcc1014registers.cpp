@@ -104,6 +104,21 @@ int GimeFieldSyncClock()
 	return GimeTiming::FieldSyncClock(hres, (GimeRegisters[0x98] & 0x80) != 0);
 }
 
+// The screen's start address as the registers have it now. In CoCo 1/2 modes
+// the SAM's display offset stands in for some of the bits.
+unsigned int GimeStartAddress()
+{
+	const unsigned int offset = (GimeRegisters[0x9D] << 8) | GimeRegisters[0x9E];
+	if (GimeRegisters[0x90] & 0x80)
+		return 512 * Dis_Offset + (offset & 0xE03F) * 8;
+	return offset * 8;
+}
+
+unsigned char GimeVerticalScroll()
+{
+	return GimeRegisters[0x9C] & 15;
+}
+
 //
 // Returns the current timer counter 
 //
@@ -233,6 +248,8 @@ void GimeWrite(unsigned char port,unsigned char data)
 	// transparent - they have no per-line timing obligation.
 	if (port >= 0x90 && port <= 0x97)
 		CoCoLineObserveAndCut();
+	if (port == 0x90 || (port >= 0x9C && port <= 0x9E))
+		CoCoStartAddressObserve();
 
 #if USE_NEWTIMING
 	auto log = [](const char* fmt, auto ...args)
@@ -353,8 +370,7 @@ void GimeWrite(unsigned char port,unsigned char data)
 
 	case 0x9C:
 		log("VSC: %d", bits(0, 3));
-		gGimeGpu.SetVerticalScroll(GimeRegisters[0x9C]);
-		break;
+		break;	// see GimeVerticalScroll
 
 	case 0x9D:
 	case 0x9E:
@@ -540,6 +556,7 @@ void sam_write(unsigned char port, unsigned char data)
 
 	if ((port >=0xC6) & (port <=0xD3))	//VDG Display offset Section
 	{
+		CoCoStartAddressObserve();
 		port=port-0xC6;
 		reg= ((port & 0x0E)>>1);
 		mask= 1<<reg;
