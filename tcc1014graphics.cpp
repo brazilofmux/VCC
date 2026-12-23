@@ -1314,7 +1314,18 @@ for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=8
 }
 break;
 
-case 128+15: //Bpp=0 Sr=15 1BPP Stretch=16
+case 128+15: // 2 colours, 128 or 160 bytes: no dot rate this fast, see SetupDisplay
+	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2)
+	{
+		const unsigned char color=Palette8Bit[buffer[VidMask & (Start+(unsigned char)(Hoffset+HorzBeam))]>>7];
+		for (int dot=0;dot<8;dot++)
+		{
+			US8State->PTRsurface8[YStride+=1]=color;
+			if (!US8State->ScanLines)
+				US8State->PTRsurface8[YStride+Xpitch]=color;
+		}
+	}
+break;
 case 128+16: //BPP=1 Sr=0  2BPP Stretch=1
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=1
 	{
@@ -4407,7 +4418,18 @@ for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=8
 }
 break;
 
-case 128+15: //Bpp=0 Sr=15 1BPP Stretch=16
+case 128+15: // 2 colours, 128 or 160 bytes: no dot rate this fast, see SetupDisplay
+	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2)
+	{
+		const unsigned short color=Palette16Bit[USState16->RamBuffer[VidMask & (Start+(unsigned char)(Hoffset+HorzBeam))]>>7];
+		for (int dot=0;dot<8;dot++)
+		{
+			USState16->PTRsurface16[YStride+=1]=color;
+			if (!USState16->ScanLines)
+				USState16->PTRsurface16[YStride+Xpitch]=color;
+		}
+	}
+break;
 case 128+16: //BPP=1 Sr=0  2BPP Stretch=1
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=1
 	{
@@ -7621,7 +7643,21 @@ for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //1bbp Stretch=8
 }
 break;
 
-case 128+15: //Bpp=0 Sr=15 1BPP Stretch=16
+case 128+15: // 2 colours, 128 or 160 bytes: no dot rate this fast, see SetupDisplay
+	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2)
+	{
+#if USE_GIME_LINELOG
+		ProcessCpuLine(HorzCenter + HorzBeam * 4);
+#endif
+		const unsigned int color=Palette32Bit[buffer[VidMask & (Start+(unsigned char)(Hoffset+HorzBeam))]>>7];
+		for (int dot=0;dot<8;dot++)
+		{
+			szSurface32[YStride+=1]=color;
+			if (!ScanLines)
+				szSurface32[YStride+Xpitch]=color;
+		}
+	}
+break;
 case 128+16: //BPP=1 Sr=0  2BPP Stretch=1
 	curr_gmode = "gmode8";
 	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //2bbp Stretch=1
@@ -10840,6 +10876,13 @@ void GimeGpu::SetupDisplay()
 		default: UnderlineRow = -1; break;
 	}
 
+	// 2 colours with 128 or 160 bytes would be 1024 or 1280 pixels. The GIME has
+	// no dot rate for them and falls back to its slowest: a dot is 8 pixels wide,
+	// the top bit of every second byte (1986 die, photo of a 1987).
+	const bool slowDots = GraphicsMode && !CompatMode && !GimeXWideMode && Bpp == 0 && BytesperRow >= 128;
+	if (slowDots)
+		PixelsperLine = BytesperRow / 2;
+
 	if (PixelsperLine % 40)
 	{
 		Stretch = (512/PixelsperLine)-1;
@@ -10858,6 +10901,7 @@ void GimeGpu::SetupDisplay()
 	BoarderColor32=PaletteLookup32[MonType][CC3BoarderColor & 63];
 	NewStartofVidram =(NewStartofVidram & VidMask)+DistoOffset; //DistoOffset for 2M configuration
 	MasterMode= (GraphicsMode <<7) | (CompatMode<<6)  | ((Bpp & 3)<<4) | (Stretch & 15);
+	if (slowDots) MasterMode |= 15;
 #if USE_GIME_LINELOG
 	const int hres = (CC3Vres >> 2) & (CompatMode ? 6 : 7);	// no 40/80 columns in CoCo 2 mode
 	const bool wide = hres & 1;

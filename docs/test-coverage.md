@@ -39,7 +39,7 @@ ourselves is worth more.
 | GIME-X, and the 1987 GIME timer | ◐ | `gimex` | upstream VCC, no hardware |
 | Text, 32, 40 and 80 columns | ◐ | `smoke` reads characters, not pixels | |
 | CoCo 2 graphics modes | ○ | PMODE 4 | |
-| CoCo 3 graphics modes | ◐ | those `ct3` uses | CT3 |
+| CoCo 3 graphics modes | ◐ | those `ct3` uses; `slowdots` | CT3; the 1986 die and a photo of a 1987 (Daniel Spears) |
 | Palette and border changes mid-line | ● | `raster`, `hsint`, `ct3` | CT3, upstream |
 | Mode changes mid-frame | ● | `modesplt`, `rowtest` | a real CoCo 3 (Craig) |
 | Row heights and row addressing | ● | `rowtest`, `modesplt` | a real CoCo 3 (Craig) |
