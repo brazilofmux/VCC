@@ -10398,6 +10398,7 @@ void GimeGpu::SetGimeVres(unsigned char vres)
 		if (CC3Vres == vres) return;
 		CC3Vres = vres;
 		SetupDisplay();
+		BoarderChanged();	// the picture's height may differ
 	});
 #else
 	if (CC3Vres != vres)

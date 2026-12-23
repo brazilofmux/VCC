@@ -24,14 +24,14 @@ ourselves is worth more.
 | Interrupts, SYNC, CWAI | ● | `cwai`, `hsint`, `ct3`; `synctst` and `oneint` by hand | Craig's CT3 |
 | NMI | ● | `fdcnmi` | the 6809 manual |
 | Illegal opcode and divide traps | — | | |
-| Double speed | ● | `speedchg`; NitrOS-9 runs in it | cycle counts from the 6809 manual |
+| Double speed | ● | `speedchg`, `turbo` (GIME-X); NitrOS-9 runs in it | cycle counts from the 6809 manual |
 
 ## GIME, SAM and PIAs
 
 | Part | | Checked by | Judge |
 |---|---|---|---|
 | Frame, sync and interrupt timing | ● | `ct3`, `hsint`, `border` | CT3 |
-| Frame length, picture lines | ● | `gimetiming`; `modesplt` for changes part way down | The gates of the 1986 die |
+| Frame length, picture lines | ● | `gimetiming`, `height`; `modesplt` for changes part way down | The gates of the 1986 die |
 | Timer | ● | `gimetimer`, `gimestart`, `ct3` | Real 1986 and 1987 chips (Luc Dion), die, CT3 |
 | Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
 | Other memory sizes | — | | |
