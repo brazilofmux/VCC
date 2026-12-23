@@ -25,6 +25,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "tcc1014mmu.h"
 #include "tcc1014registers.h"
 #include "tcc1014graphics.h"
+#include "gimex.h"
 #include "mc6821.h"
 #include "coco3.h"
 #include "hd6309.h"
@@ -108,10 +109,15 @@ void SetCPUMultiplyerFlag(unsigned char double_speed)
 {
 	// Functional: the GIME's $FF91 speed poke must work in every shell.
 	EmuState.DoubleSpeedFlag = double_speed;
+	SetupClock();
+}
+
+void SetupClock()
+{
 	const int mult = (EmuState.OverclockFlag) ? EmuState.DoubleSpeedMultiplyer : 2;
 	SetClockSpeed(1);
 	if (EmuState.DoubleSpeedFlag)
-		SetClockSpeed((unsigned short)(mult * EmuState.TurboSpeedFlag));
+		SetClockSpeed(EmuState.GimeXTurboFlag ? (mult * 3) / 2 : mult * EmuState.TurboSpeedFlag);
 }
 
 void SetTurboMode(unsigned char data)
@@ -170,6 +176,7 @@ void HardResetMachine()
 	MiscReset();
 	UpdateBusPointer();
 	EmuState.TurboSpeedFlag = 1;
+	GimeXReset();
 	ResetBus(true);		// hard reset = power cycle for carts
 	SetCPUMultiplyerFlag(0);
 	SetClockSpeed(1);
@@ -254,6 +261,8 @@ bool BootMachine()
 #endif
 	EmuState.RamSize = (unsigned char)Setting().read("Memory", "RamSize", 1);
 	EmuState.CpuType = (unsigned char)Setting().read("CPU", "CpuType", 1);
+	SetGimeXEnabled(Setting().read("CPU", "GimeX", 0) != 0);
+	SetGime87(Setting().read("CPU", "GimeRevision", 0) != 0);
 	EmuState.FrameSkip = 1;
 	EmuState.EmulationRunning = 1;
 	EmuState.BitDepth = 3;          // 32-bit XRGB8888 surface

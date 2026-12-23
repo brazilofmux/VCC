@@ -84,6 +84,7 @@ static int MasterTimer=0;
 static unsigned int TimerClockRate=0;
 static int TimerCycleCount=0;
 static unsigned int UnxlatedTickCounter = 0;
+static bool sGime87 = false;	// false = 1986 GIME, true = 1987 GIME
 static double NanosThisLine=0;
 static unsigned char BlinkPhase=1;
 static unsigned int AudioBuffer[16384];
@@ -987,10 +988,8 @@ _inline void CPUCycle(double NanosToRun)
 	EmuState.Debugger.TraceEmulatorCycle(VCC::TraceEvent::EmulatorCycle, 20, 0, 0, 0, emulationCycles, emulationDrift);
 }
 
-// GIME timer. The counter loads the value plus two (as a 1986 GIME does,
-// like upstream) and counts scanlines just before each ends, or 4 clocks a
+// GIME timer. The counter loads the value plus GimeTimerOffset() and counts scanlines just before each ends, or 4 clocks a
 // tick. In line mode the interrupt comes with the next hsync fall.
-constexpr int TIMER_OFFSET = 2;
 constexpr int TIMER_LINE_COUNT_CLOCK = 912 - 16;
 constexpr int TIMER_RESTART_DELAY = 8;
 constexpr int TIMER_FAST_DELAY = 16;
@@ -999,7 +998,7 @@ static double TimerPeriodNanos()
 {
 	if (!UnxlatedTickCounter)
 		return 0;
-	return (UnxlatedTickCounter + TIMER_OFFSET) * (TimerClockRate ? 4 : 912) * NanosPerClock;
+	return (UnxlatedTickCounter + GimeTimerOffset()) * (TimerClockRate ? 4 : 912) * NanosPerClock;
 }
 
 //
@@ -1024,7 +1023,7 @@ void RestartInterruptTimer(unsigned int timer)
 		// The restart itself counts one. The rest are counted from the
 		// end of this line, or of the next if that has just gone by.
 		const double now = fmod(CoCoRasterClock(), 912);
-		double lines = UnxlatedTickCounter + TIMER_OFFSET - 1;
+		double lines = (double)UnxlatedTickCounter + GimeTimerOffset() - 1;
 		if (now + TIMER_RESTART_DELAY >= TIMER_LINE_COUNT_CLOCK)
 			++lines;
 		wait = lines * 912 - now;
@@ -1053,6 +1052,17 @@ void SetTimerClockRate(unsigned char rate)
 	// clock rate changed
 	TimerClockRate = clockRate;
 	RestartInterruptTimer(UnxlatedTickCounter);
+}
+
+void SetGime87(bool gime87)
+{
+	sGime87 = gime87;
+}
+
+// Extra timer counts on top of the stored value: 2 on the 1986 GIME, 1 on the 1987 GIME.
+unsigned int GimeTimerOffset()
+{
+	return sGime87 ? 1 : 2;
 }
 
 //

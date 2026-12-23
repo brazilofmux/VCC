@@ -183,6 +183,7 @@ case "$MODE" in
         cat > "$WORK/run.ini" <<EOF
 [CPU]
 CpuType=${COCO_CPU:-1}
+${COCO_CPU_KEYS:-}
 [Memory]
 RamSize=2
 [Misc]

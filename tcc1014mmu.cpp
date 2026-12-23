@@ -27,6 +27,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "config.h"
 #include "tcc1014graphics.h"
 #include "tcc1014registers.h"
+#include "gimex.h"
 #include "pakinterface.h"
 #include <vcc/util/logger.h>
 #include <vcc/util/RomDatabase.h>
@@ -449,6 +450,8 @@ unsigned char SafeMemRead8(unsigned short address)
 	if ((address > 0xFEFF) && (address < 0xFF90)) return memory[address];
 	// Return gime registers without state change, e.g. ff92/ff93 change state
 	if (address >= 0xFF90 && address <= 0xFFBF) return SafeGimeRead((uint8_t)(address&0xFF));
+	// GIME-X DMA data port reads auto-increment
+	if (address >= 0xFF00 && GimeXOwnsPort((uint8_t)(address & 0xFF))) return GimeXSafeRead((uint8_t)(address & 0xFF));
 	// Otherwise use normal MMU MemRead8
 	return MemRead8(address);
 }
@@ -611,8 +614,22 @@ unsigned short GetMem(unsigned long address) {
 		return 0xFF;
 }
 void SetMem(unsigned long address, unsigned short data) {
-	if (address < RamSize)
-		memory[address] = (unsigned char) data;
+	if (address >= RamSize)
+		return;
+	memory[address] = (unsigned char) data;
+
+	// The CPU may have cached code from here: the GIME-X data port writes
+	// physical memory. Drop it at each logical address that maps to it.
+	if (gBlockInvalidate)
+	{
+		const unsigned long page = address >> 13;
+		const unsigned short offset = address & 0x1FFF;
+		for (int bank = 0; bank < 8; ++bank)
+			if (MmuRegisters[MmuState][bank] == page)
+				gBlockInvalidate((unsigned short)((bank << 13) | offset));
+		if (offset >= 0x1E00 && offset < 0x1F00 && page == VectorMask[CurrentRamConfig])
+			gBlockInvalidate((unsigned short)(0xE000 | offset));
+	}
 }
 
 unsigned char * Get_mem_pointer()

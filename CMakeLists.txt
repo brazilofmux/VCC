@@ -104,6 +104,7 @@ add_library(vcc-core STATIC
   coco3.cpp
   tcc1014mmu.cpp
   tcc1014graphics.cpp
+  gimex.cpp
   tcc1014registers.cpp
   mc6821.cpp
   joystickinput.cpp

@@ -35,6 +35,7 @@ ourselves is worth more.
 | Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
 | Other memory sizes | — | | |
 | Reading registers the GIME does not drive | ◐ | `gimeread`, 2M only | Craig's #661, from MMU1 |
+| GIME-X, and the 1987 GIME timer | ◐ | `gimex` | upstream VCC, no hardware |
 | Text, 32, 40 and 80 columns | ◐ | `smoke` reads characters, not pixels | |
 | CoCo 2 graphics modes | ○ | PMODE 4 | |
 | CoCo 3 graphics modes | ◐ | those `ct3` uses | CT3 |
