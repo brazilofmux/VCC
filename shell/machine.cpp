@@ -115,9 +115,8 @@ void SetCPUMultiplyerFlag(unsigned char double_speed)
 void SetupClock()
 {
 	const int mult = (EmuState.OverclockFlag) ? EmuState.DoubleSpeedMultiplyer : 2;
-	SetClockSpeed(1);
-	if (EmuState.DoubleSpeedFlag)
-		SetClockSpeed(EmuState.GimeXTurboFlag ? (mult * 3) / 2 : mult * EmuState.TurboSpeedFlag);
+	SetClockSpeed(!EmuState.DoubleSpeedFlag ? 1 :
+		EmuState.GimeXTurboFlag ? (mult * 3) / 2 : mult * EmuState.TurboSpeedFlag);
 }
 
 void SetTurboMode(unsigned char data)

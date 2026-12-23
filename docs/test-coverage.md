@@ -24,7 +24,7 @@ ourselves is worth more.
 | Interrupts, SYNC, CWAI | ● | `cwai`, `hsint`, `ct3`; `synctst` and `oneint` by hand | Craig's CT3 |
 | NMI | ● | `fdcnmi` | the 6809 manual |
 | Illegal opcode and divide traps | — | | |
-| Double speed | ◐ | NitrOS-9 runs in it; its timing is unchecked | |
+| Double speed | ● | `speedchg`; NitrOS-9 runs in it | cycle counts from the 6809 manual |
 
 ## GIME, SAM and PIAs
 

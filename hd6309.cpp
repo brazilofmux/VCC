@@ -8529,7 +8529,7 @@ debugger_path:
 	blockCache.CancelRecord();
 
 	// Slow path: full debugger support
-	while (CycleCounter < CycleFor) {
+	while (CycleCounter < gCycleFor) {
 
 		// CPU is halted.
 		if (EmuState.Debugger.IsHalted())

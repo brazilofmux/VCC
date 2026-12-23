@@ -976,9 +976,8 @@ void SetupClock()
 	VCC::gEvents.SetOverclock(speed);
 	VCC::gEvents.SetClocksPerCycle(clocksPerCycle);
 #else
-	SetClockSpeed(1);
-	if (EmuState.DoubleSpeedFlag)
-		SetClockSpeed(EmuState.GimeXTurboFlag ? (mult * 3) / 2 : mult * EmuState.TurboSpeedFlag);
+	SetClockSpeed(!EmuState.DoubleSpeedFlag ? 1 :
+		EmuState.GimeXTurboFlag ? (mult * 3) / 2 : mult * EmuState.TurboSpeedFlag);
 	EmuState.CPUCurrentSpeed = .894;
 #endif
 	if (EmuState.DoubleSpeedFlag)

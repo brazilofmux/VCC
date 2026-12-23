@@ -148,7 +148,7 @@ iwait2  leax    -1,x
         lbsr    run
         lbsr    line
         sta     $FFD9
-        lbsr    line            ; a while, for the new speed to settle
+        lbsr    line            ; a few lines at the new speed
         lbsr    line
         lbsr    line
         lda     #5              ; on past hsync, to mid line

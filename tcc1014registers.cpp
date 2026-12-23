@@ -24,6 +24,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "gimex.h"
 #include "tcc1014graphics.h"
 #include "coco3.h"
+#include "hd6309.h"
 #include "keyboard.h"
 #include "Vcc.h"
 
@@ -218,6 +219,15 @@ extern void CoCoGimeHsyncArm();
 extern bool CoCoInVertBorder();
 extern bool CoCoInHorzBorder();
 
+// A CPU speed register was written. Blocks end here even if the speed is the
+// same: next time it may not be.
+static void SpeedWritten()
+{
+	CoCoClockSpeedWritten();
+	if (EmuState.CpuType == 1)
+		HD6309EndBlock();
+}
+
 void GimeWrite(unsigned char port,unsigned char data)
 {
 	// Writes to the GIME control block ($FF90-$FF97: INIT0/1, IRQ and
@@ -316,7 +326,10 @@ void GimeWrite(unsigned char port,unsigned char data)
 		log("TURBO: %02X", data);
 		// GIME-X hardware ignores $FF96 (its turbo is $A5 to $FFD9 only)
 		if (!GimeXEnabled())
+		{
 			SetTurboMode(data & 1);
+			SpeedWritten();
+		}
 		break;
 
 	case 0x97:
@@ -567,12 +580,14 @@ void sam_write(unsigned char port, unsigned char data)
 		if (GimeXEnabled())
 			SetGimeXTurbo(data == 0x5A);
 		SetCPUMultiplyerFlag(1);
+		SpeedWritten();
 	}
 
 	if (port==0xD8)
 	{
 		SetGimeXTurbo(false);
 		SetCPUMultiplyerFlag(0);
+		SpeedWritten();
 	}
 
 //

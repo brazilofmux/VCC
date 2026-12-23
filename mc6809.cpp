@@ -631,7 +631,7 @@ int MC6809Exec(int CycleFor)
 
 debugger_path:
 	// Slow path: full debugger support
-	while (CycleCounter<CycleFor) {
+	while (CycleCounter<CycleFor && !gCutRequested) {
 
 		// CPU is halted.
 		if (EmuState.Debugger.IsHalted()) {

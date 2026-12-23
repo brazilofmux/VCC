@@ -19,6 +19,7 @@ This file is part of VCC (Virtual Color Computer).
 #include <vcc/util/host_services.h>
 #include "stdio.h"
 #include <math.h>
+#include <atomic>
 #include "defines.h"
 #include "BuildConfig.h"
 #include "tcc1014graphics.h"
@@ -71,7 +72,7 @@ constexpr auto RENDERS_PER_BLINK_TOGGLE = 16u;
 	static const double CyclesPerLine = 57;
 	static const double NanosPerClock = NanosPerLine / CLOCKSPERLINE;
 	// Nanos->cycles conversion factor for the CPUCycle slice loop. Only
-	// SetClockSpeed changes any input, so it refreshes this cache; the
+	// ApplyClockSpeed changes any input, so it refreshes this cache; the
 	// slice loop then pays one multiply instead of two multiplies and a
 	// divide per slice.
 	static double CyclesPerNano = CyclesPerLine / NanosPerLine;
@@ -93,7 +94,8 @@ static unsigned int AudioIndex = 0;
 static unsigned int CassIndex = 0;
 static unsigned int CassBufferSize = 0;
 static int SndEnable=1;
-static int OverClock=1;
+static int OverClock=1;	// CPU speed the current slice runs at
+static std::atomic<int> gClockSpeed{1};	// speed asked for, see SetClockSpeed
 static unsigned char SoundOutputMode=0;	//Default to Speaker 1= Cassette
 static double emulatedCycles;
 static unsigned char LastMotorState;
@@ -833,11 +835,31 @@ void HSYNC(unsigned char level)
 	}
 }
 
+// The cycles of a running slice all count at the speed it began with, so a
+// new speed waits for the next slice. The settings dialog calls this too,
+// from another thread.
 void SetClockSpeed(unsigned int Cycles)
 {
-	OverClock=Cycles;
+	gClockSpeed = Cycles;
+}
+
+// The guest wrote a speed register: end the slice, so that the new speed
+// starts with the next instruction.
+void CoCoClockSpeedWritten()
+{
+	if (gInCpuSlice && gClockSpeed != OverClock)
+		CPUCutSlice();
+}
+
+static void ApplyClockSpeed()
+{
+	const int speed = gClockSpeed;
+	if (speed == OverClock)
+		return;
+	// The drift is time, counted in cycles of the old length.
+	CycleDrift = CycleDrift * speed / OverClock;
+	OverClock = speed;
 	CyclesPerNano = CyclesPerLine * OverClock / NanosPerLine;
-	return;
 }
 
 
@@ -914,6 +936,7 @@ _inline void CPUCycle(double NanosToRun)
 	while (NanosThisLine >= 1)
 	{
 		if (cycle_stats) ++stat_slices;
+		ApplyClockSpeed();
 		// The last slice may have ended on a write that wants hsync edges
 		// on time from here on.
 		if (gBurst.active && !gBurst.eventArmed && EdgesWantedOnTime())
