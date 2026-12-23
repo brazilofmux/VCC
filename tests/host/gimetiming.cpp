@@ -1,7 +1,7 @@
 // Runs the line counter of the 1986 GIME, written out from the gates of the
 // die, through whole frames, and compares GimeTiming.h with it. The gates are
 // from the Tandy GIME die project's gime_vcount.v (last_n, first, final_) and
-// gime_vstep (count 0 comes twice).
+// gime_vstep (count 0 comes twice). Then height changes inside the frame.
 #include "../../GimeTiming.h"
 #include <cstdio>
 
@@ -43,7 +43,7 @@ static void Check(bool ok, const char* what, bool hz50, int lpf, int got, int wa
 int main()
 {
 	for (int hz50 = 0; hz50 < 2; ++hz50)
-	for (int lpf : { 0, 1, 3 })
+	for (int lpf : { 0, 1, 2, 3 })
 	{
 		// Find the last count, then run a frame from there.
 		int line = 0;
@@ -51,7 +51,6 @@ int main()
 		bool endq = false, border = true;
 		int n = 0, first = -1, end = -1;
 		GimeFrame frame;
-		frame.Begin();
 		const PictureLines setting = PictureFor(lpf, hz50, false);
 		do
 		{
@@ -67,11 +66,40 @@ int main()
 		Check(FrameLines(hz50) == n, "lines in a frame", hz50, lpf, FrameLines(hz50), n);
 		Check(setting.first == first, "first line", hz50, lpf, setting.first, first);
 		Check(setting.end == end, "end line", hz50, lpf, setting.end, end);
-		if (!hz50)
+		if (!hz50 && first >= 0)
 			Check(NextEdgeLine(first - 1) == first && NextEdgeLine(end - 1) == end,
 				"edge lines", hz50, lpf, NextEdgeLine(first - 1), first);
 	}
+	// Height settings changed inside the frame, 60 Hz: what Luc Dion measured
+	// on a 1986 and a 1987 (gime-measurements, section 13), in lines from
+	// field sync. -1 = never.
+	struct { int from[3], height[3]; int first, end; bool picture; } mixed[] = {
+		{ { 0, 100, 999 }, { 3, 0, 0 }, 26, 235, false },
+		{ { 0, 100, 999 }, { 0, 3, 0 }, 43, 251, false },
+		{ { 0, 100, 245 }, { 0, 2, 3 }, 43, 251, false },
+		{ { 0, 100, 245 }, { 0, 2, 0 }, -1, -1, true },
+		{ { 0, 120, 999 }, { 2, 0, 0 }, -1, -1, false },
+	};
+	for (auto& m : mixed)
+	{
+		GimeFrame frame;
+		int first = -1, end = -1;
+		for (int f = 0; f < 4; ++f)
+		{
+			first = end = -1;
+			for (int line = 0; line < FrameLines(false); ++line)
+			{
+				const int now = line < m.from[1] ? 0 : line < m.from[2] ? 1 : 2;
+				const auto edge = frame.BeginLine(line, PictureFor(m.height[now], false, false));
+				if (edge == GimeFrame::Edge::First) first = line;
+				if (edge == GimeFrame::Edge::End) end = line;
+			}
+		}
+		Check(first == m.first && end == m.end && frame.InPicture() == m.picture,
+			"changed inside the frame", false, m.height[0], end, m.end);
+	}
 	if (failures) return 1;
 	puts("  ok: frame lengths and picture lines, 60 and 50 Hz, as the 1986 die");
+	puts("  ok: height changed inside the frame, as measured on both chips");
 	return 0;
 }

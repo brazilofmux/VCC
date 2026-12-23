@@ -79,20 +79,22 @@ struct PictureLines
 	int first;		// first line of the picture
 	int end;		// line after the last
 };
+constexpr PictureLines NoPictureLines = { -1, -1 };
 
-// The picture for a height setting, $FF99 bits 6-5 (die). There is no
-// decode for setting 2 at all: see GimeFrame. The GIME-X makes it 210 lines.
+// The picture for a height setting, $FF99 bits 6-5 (die). Setting 2 is
+// decoded but not connected: it starts and ends no picture. The GIME-X makes
+// it 210 lines.
 constexpr PictureLines PictureFor(int height, bool hz50, bool gimeX)
 {
-	constexpr PictureLines at60[] = { { 43, 235 }, { 41, 240 }, { 26, 251 }, { 26, 251 } };
-	constexpr PictureLines at50[] = { { 70, 262 }, { 66, 267 }, { 53, 278 }, { 53, 278 } };
+	constexpr PictureLines at60[] = { { 43, 235 }, { 41, 240 }, NoPictureLines, { 26, 251 } };
+	constexpr PictureLines at50[] = { { 70, 262 }, { 66, 267 }, NoPictureLines, { 53, 278 } };
 	if (height == 2 && gimeX && !hz50)
 		return { 34, 244 };
 	return hz50 ? at50[height] : at60[height];
 }
 
 // The next line that some height setting starts or ends the picture on, at
-// 60 Hz. A run of lines that nobody draws stops there to look at the setting.
+// 60 Hz. Between them nothing can change, whatever is written.
 constexpr int NextEdgeLine(int line)
 {
 	for (int edge : { 26, 34, 41, 43, 235, 240, 244, 251 })
@@ -104,43 +106,35 @@ constexpr int NextEdgeLine(int line)
 // The latch that says picture or border. It switches the border colour on,
 // makes the vertical border interrupt, and keeps the start address loaded.
 //
-// VCC against the die: the die compares for equality, so a height changed
-// past its line is missed and the latch stays as it was, for setting 2 always.
-// Here the picture starts and ends no later than the line for the setting of
-// the moment, once a frame, and setting 2 is 225 lines.
+// It changes only on the very line that the setting of the moment names (die,
+// and measured on both chips by Luc Dion). A line missed because the setting
+// changed is missed for the whole frame: the picture, or the border, goes on
+// through field sync and into the next one.
 class GimeFrame
 {
 public:
 	enum class Edge { None, First, End };
 
-	void Begin()
-	{
-		mPicture = mDone = false;
-	}
-
-	// The next line begins, with this picture setting.
+	// A line begins, with this picture setting.
 	Edge BeginLine(int line, PictureLines setting)
 	{
-		if (!mPicture && !mDone && line >= setting.first)
+		if (!mPicture && line == setting.first)
 		{
 			mPicture = true;
 			return Edge::First;
 		}
-		if (mPicture && line >= setting.end)
+		if (mPicture && line == setting.end)
 		{
 			mPicture = false;
-			mDone = true;
 			return Edge::End;
 		}
 		return Edge::None;
 	}
 
 	bool InPicture() const { return mPicture; }
-	bool PictureDone() const { return mDone; }
 
 private:
-	bool mPicture = false;
-	bool mDone = false;		// the picture has been, this frame
+	bool mPicture = false;	// border, after a reset
 };
 
 }

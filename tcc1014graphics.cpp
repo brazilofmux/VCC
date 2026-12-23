@@ -10489,7 +10489,9 @@ void GimeGpu::SetLinesperScreen(unsigned char Lines)
 {
 	Lines = (Lines & 3);
 	TopOffScreen = TopOffScreenTable[Lines];
-	const GimeTiming::PictureLines picture = GimeTiming::PictureFor(Lines, false, GimeXEnabled());
+	// Setting 2 has no picture lines of its own: keep a window for 225.
+	const GimeTiming::PictureLines picture =
+		GimeTiming::PictureFor(Lines == 2 && !GimeXEnabled() ? 3 : Lines, false, GimeXEnabled());
 	LinesperScreen = picture.end - picture.first;
 	TopBoarder = picture.first - 7 - TopOffScreen;
 #if USE_NEWTIMING

@@ -133,6 +133,14 @@ struct GimeGpu
 			RowAddress += (scroll / LinesperRow) * RowPitch();
 	}
 
+	// The borders need painting, on this frame and the next few.
+	void BoarderChanged()
+	{
+#if !USE_NEWTIMING
+		BoarderChange = 3;
+#endif
+	}
+
 	void NextPictureLine()
 	{
 		if (++RowLine < LinesperRow)
@@ -272,14 +280,6 @@ private:
 		return true;
 #else
 		return BoarderChange > 0 || !mCpuLine.Data.empty();
-#endif
-	}
-
-	// note a change of border color, it is painted for the next few frames
-	void BoarderChanged()
-	{
-#if !USE_NEWTIMING
-		BoarderChange = 3;
 #endif
 	}
 
