@@ -11,7 +11,8 @@ machine.
 The Windows build is untouched and still lives here (see
 [Upstream VCC](#upstream-vcc-on-windows) below). Everything the Mac
 port adds sits beside it: a CMake build, an SDL shell, a headless
-test harness, and an arm64 block-cache JIT for the 6809/6309.
+test harness, and an arm64 block-cache JIT for the 6309 (the 6809 is
+interpreted).
 
 ## The numbers
 
@@ -59,9 +60,10 @@ experiments that lost and were reverted — is in
 
 ## What the Mac port does
 
-All the emulated hardware upstream VCC provides (6309 swap, MultiPak,
-FD-502 with the becker port, virtual hard drives, 8 MB RAM…) plus a
-shell that behaves like a Mac app:
+The CoCo 3 itself (6809 or 6309, up to 8 MB RAM), the MultiPak, the
+FD-502 floppy controller with the becker port, and virtual hard drives,
+plus a shell that behaves like a Mac app. The other cartridges are not
+here yet: see [What is missing](#what-is-missing-on-the-mac).
 
 - **`vcc-sdl` / `VCC.app`** — SDL shell and a proper app bundle,
   with the DECB boot screen as its icon.
@@ -98,7 +100,70 @@ cmake --build build -j
 ```
 
 Targets: `vcc-sdl` (windowed), `vcc-app` (builds `VCC.app`),
-`vcc-headless` (no window, for scripting and tests).
+`vcc-headless` (no window, for scripting and tests). There is no
+download yet; you build it yourself.
+
+## First run on a Mac
+
+**1. ROMs.** You supply your own; none are included.
+
+- The CoCo 3 ROM (32K) can be anywhere. The config file says where.
+- For floppies you also need the Disk BASIC 1.1 ROM (8K). Name it
+  `disk11.rom` and put it beside the program that will use it:
+
+```sh
+cp disk11.rom build/                          # vcc-sdl, vcc-headless
+cp disk11.rom build/VCC.app/Contents/MacOS/   # VCC.app
+```
+
+If that file is missing you get no error, just plain Extended BASIC
+with no disk commands.
+
+**2. Config.** There is no settings window on the Mac. Settings live in
+`~/.config/vcc/vcc.ini`, which you create. A starter, with full paths
+(`~` is not expanded):
+
+```ini
+[CPU]
+; 0 = 6809, 1 = 6309
+CpuType=1
+[Memory]
+; 0 = 128K, 1 = 512K, 2 = 2M, 3 = 8M
+RamSize=1
+[Misc]
+ExternalBasicImage=/Users/you/roms/coco3.rom
+[Module]
+OnBoot=fd502.dll
+[FD-502]
+DiskRom=1
+Disk#0=/Users/you/disks/game.dsk
+Disk#1=
+```
+
+The `.dll` name is right: the Mac build loads its own `fd502.so` for it.
+
+**3. Run.**
+
+```sh
+open build/VCC.app
+```
+
+You should see "DISK EXTENDED COLOR BASIC 2.1". Type `DIR` to list the
+disk. The keyboard types as labelled; Esc is BREAK, Home is CLEAR,
+Backspace is the left arrow, F8 toggles full speed, and Cmd+Q quits.
+
+If the screen stays blank or "coco3.rom load failed" appears, run
+`build/vcc-sdl` from Terminal to see the messages, and check the path in
+`ExternalBasicImage`.
+
+### What is missing on the Mac
+
+- **Cartridges:** no CoCo SDC, Orchestra-90, GMC, Speech/Sound (SSC),
+  PSG, XSID, SuperIDE, RAM disk or RS-232 pak.
+- **Settings window, menus and debugger windows:** those are part of the
+  Windows program.
+
+For any of those, use [VCC on Windows](https://github.com/VCCE/VCC/releases).
 
 ## Building on Linux
 
