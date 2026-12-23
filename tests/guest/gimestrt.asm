@@ -13,6 +13,12 @@
 * and I: the IRQ flags after reading them, writing $FF90, reading them again,
 * while the FIRQ side still holds its own timer flag, and that side's flags.
 * J: the flag after $FF95 alone, and after STD $FF94, on the 279 ns clock.
+* Then lines again (999 = never):
+*   K: running, 0 written: the flag at once, then lines to the next
+*   L: 0 written at 1.79 MHz, in mid line: to the last flag, and to another
+*   M: value 4000, half counted by lines, then switched to the 279 ns clock
+*   N: value 4000, all but about 100 counted at 279 ns, then switched to lines:
+*      1 if the flag comes after 60 to 250 of them; then 0
 OUTCH   equ     $A002           ; [vector] print char in A
 OUTNUM  equ     $BDCC           ; Color BASIC: print D as unsigned decimal
 N       equ     6
@@ -116,14 +122,79 @@ iwait2  leax    -1,x
         sta     $FF91
         lda     #$FF
         sta     $FF95
-        bsr     fast
+        lbsr    fast
         lbsr    stop
         ldd     #$00FF
         std     $FF94
-        bsr     fast
+        lbsr    fast
+        lbsr    stop
+        clr     $FF91
+* --- K ---
+        lbsr    stop
+        lda     #100
+        lbsr    run
+        lbsr    line
+        lbsr    line
         clr     $FF95
         clr     $FF94
+        ldb     $FF92
+        andb    #$20
+        clra
+        std     ,u++
+        lbsr    count
+* --- L ---
+        lbsr    stop
+        lda     #100
+        lbsr    run
+        lbsr    line
+        sta     $FFD9
+        lbsr    line            ; a while, for the new speed to settle
+        lbsr    line
+        lbsr    line
+        lda     #5              ; on past hsync, to mid line
+lmid    deca
+        bne     lmid
+        clr     $FF95
+        clr     $FF94
+        lbsr    two
+        sta     $FFD8
+* --- M ---
+        lbsr    stop
+        ldd     #4000
+        stb     $FF95
+        sta     $FF94
+        ldy     #2000
+mwait   lbsr    line
+        leay    -1,y
+        bne     mwait
+        lda     #$20
+        sta     $FF91
+        lbsr    two
+* --- N ---
+        lbsr    stop
+        lbsr    line
+        ldd     #4000
+        stb     $FF95
+        sta     $FF94
+        ldy     #17
+nwait   lbsr    line
+        leay    -1,y
+        bne     nwait
         clr     $FF91
+        lbsr    count
+        ldd     ,--u
+        ldx     #0
+        cmpd    #60
+        blo     nout
+        cmpd    #250
+        bhi     nout
+        leax    1,x
+nout    stx     ,u++
+        ldx     #0
+        stx     ,u++
+        lbsr    stop
+        clr     $FF95
+        clr     $FF94
         clr     $FF92
         puls    cc
 * --- print ---
@@ -140,7 +211,7 @@ pline   pshs    a
         jsr     [OUTCH]
         puls    a
         inca
-        cmpa    #'J
+        cmpa    #'N
         bls     pline
         rts
 next    ldx     ptr             ; OUTNUM uses every register
@@ -148,6 +219,12 @@ next    ldx     ptr             ; OUTNUM uses every register
         stx     ptr
         jmp     OUTNUM
 ptr     fdb     0
+
+* start the timer with A
+run     clrb
+        sta     $FF95
+        stb     $FF94
+        rts
 
 * wait, and store whether the timer flag came
 fast    ldx     #400
@@ -172,7 +249,7 @@ swait   leax    -1,x
 line    lda     $FF92
         bita    #$10
         beq     line
-        lda     #3
+        lda     #1
 lwait   deca
         bne     lwait
         lda     $FF92
@@ -203,5 +280,5 @@ cnoh    bita    #$20
 cdone   stx     ,u++
         rts
 
-table   rmb     40
+table   rmb     60
         end     start

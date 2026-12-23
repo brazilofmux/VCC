@@ -34,7 +34,10 @@ bwait   deca
         lbsr    measn
 * --- C ---
         clr     $FF95           ; LSB only: counter $200, no restart
-        clr     $FF94           ; MSB: restart with 0 -> timer stopped
+        clr     $FF94           ; MSB: 0 -> one last interrupt, then stopped
+        lda     #24
+cstop   deca
+        bne     cstop
         lda     $FF92
         ldx     #0              ; ~1.3 s idle: longer than any countdown
 cwait   leax    -1,x

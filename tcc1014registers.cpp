@@ -256,12 +256,12 @@ void GimeWrite(unsigned char port,unsigned char data)
 	auto bit = [](int) { return 0; };
 	auto bits = [](int,int) { return 0; };
 
-	// when timer is 0 and its enabled, it interrupts almost immediately.
+	// when timer is stopped at 0 and its enabled, it interrupts almost immediately.
 	// So do the border interrupts, enabled while the border is on (upstream)
 	auto ifZeroTimerInterrupt = [changed,data]()
 	{
 		const auto enabled = data & changed;
-		if ((enabled & GIME_INTR_TIMER) && GimeTimerCounter() == 0)
+		if ((enabled & GIME_INTR_TIMER) && GimeTimerStopped())
 			GimeAssertTimerInterupt();
 		if ((enabled & GIME_INTR_VSYNC) && CoCoInVertBorder())
 			GimeAssertVertInterupt();

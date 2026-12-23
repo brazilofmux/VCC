@@ -1044,6 +1044,33 @@ static bool TimerReloadPending()
 	return left > (gTimerLoaded + 1) * 912.0 + (912 - TIMER_LINE_COUNT_CLOCK) + TIMER_RESTART_DELAY + 0.5;
 }
 
+// Stopped at zero, the timer holds its interrupt signal on: enabling the
+// interrupt then sets the flag at once.
+bool GimeTimerStopped()
+{
+	return !eventHeap.GetEvent(evtTimerInterrupt).enabled;
+}
+
+// Zero was written to $FF94. Reaching zero is what interrupts, so a running
+// timer does it once more: at the next count, but at once on the 1987 GIME
+// unless the CPU is at 1.79 MHz and hsync more than 8 cycles ago (measured,
+// line clock only). With a reload pending the signal is on already.
+static void StopTimer(bool pending)
+{
+	if (pending)
+	{
+		eventHeap.SetEnabled(evtTimerInterrupt, false);
+		return;
+	}
+	if (sGime87 && !TimerClockRate && (OverClock == 1 || fmod(CoCoRasterClock(), 912) <= 8 * 8))
+	{
+		eventHeap.SetEnabled(evtTimerInterrupt, false);
+		GimeAssertTimerInterupt();
+		return;
+	}
+	StartTimer(1);
+}
+
 //
 // Restart with new timer value ($FF94 written).
 //
@@ -1053,7 +1080,7 @@ void RestartInterruptTimer(unsigned int timer)
 	SetMasterTickCounter(timer);
 	gTimerLoaded = UnxlatedTickCounter;
 	if (!UnxlatedTickCounter)
-		eventHeap.SetEnabled(evtTimerInterrupt, false);
+		StopTimer(pending);
 	else if (TimerClockRate)
 		StartTimer(UnxlatedTickCounter + GimeTimerOffset());
 	else
@@ -1090,9 +1117,16 @@ void SetTimerClockRate(unsigned char rate)
 	// only update clock rate if changed
 	if (TimerClockRate == clockRate) return;
 
-	// clock rate changed
+	// The timer does not restart: the counts still to go carry on at the new
+	// rate (measured). StartTimer's wait is up to this much over whole counts.
+	const double extra = TIMER_RESTART_DELAY + TIMER_FAST_DELAY;
+	const double left = (eventHeap.GetEvent(evtTimerInterrupt).deadline - AccessNanos()) / NanosPerClock - extra;
+	const double counts = ceil(left / (TimerClockRate ? 4 : 912) - 0.01);
 	TimerClockRate = clockRate;
-	RestartInterruptTimer(UnxlatedTickCounter);
+	SetMasterTickCounter(UnxlatedTickCounter);
+	// With no count to go the interrupt is on its way, leave it.
+	if (!GimeTimerStopped() && counts >= 1)
+		StartTimer((unsigned int)counts);
 }
 
 void SetGime87(bool gime87)

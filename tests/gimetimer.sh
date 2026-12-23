@@ -34,7 +34,9 @@ echo "  JIT, bursts (default):  $DEF"
 # Pull the numbers out of the reference run: A a1..a4 | B b1..b3 | C z c1 c2
 read -r a1 a2 a3 a4 b1 b2 b3 z c1 c2 <<<"$(echo "$REF" | tr -c '0-9\n' ' ')"
 near() { [ "$1" -ge $(($2-6)) ] && [ "$1" -le $(($2+6)) ]; }   # +-6 passes
-for v in $a1 $a2 $a3 $a4; do near "$v" 1906 || bad "A: 600-line restart period ($v, want ~1906)"; done
+# The first is one line shorter if a line ends between the two writes.
+near "$a1" 1903 || bad "A: first 600-line period ($a1, want 1901 or 1904)"
+for v in $a2 $a3 $a4; do near "$v" 1906 || bad "A: 600-line restart period ($v, want ~1906)"; done
 ok "MSB write restarts: 602-line period"
 near "$b1" 1902 || bad "B: LSB-only write restarted the timer ($b1, want ~1902)"
 near "$b2" 2435 && near "$b3" 2435 || bad "B: new 767-line period ($b2 $b3, want ~2435)"
