@@ -124,11 +124,13 @@ static bool gInCpuSlice = false;
 // ahead of event-heap time.
 static double gSliceDriftIn = 0;
 static double TimerPeriodNanos();
+static unsigned int gTimerLoaded = 0;	// value the timer is counting
 
 static void OnTimerInterrupt()
 {
 	GimeAssertTimerInterupt();
 	// Reload with the value as it is now. Zero stops the timer.
+	gTimerLoaded = UnxlatedTickCounter;
 	eventHeap.SetRearmDelta(evtTimerInterrupt, TimerPeriodNanos());
 }
 
@@ -1001,32 +1003,20 @@ static double TimerPeriodNanos()
 	return (UnxlatedTickCounter + GimeTimerOffset()) * (TimerClockRate ? 4 : 912) * NanosPerClock;
 }
 
-//
-// Restart with new timer value.
-// 
-// Note: zero is done by caller.
-//
-void RestartInterruptTimer(unsigned int timer)
+// Start counting so that the timer fires after this many counts.
+static void StartTimer(unsigned int counts)
 {
-	SetMasterTickCounter(timer);
-	if (!UnxlatedTickCounter)
-	{
-		eventHeap.SetEnabled(evtTimerInterrupt, false);
-		return;
-	}
-
 	double wait;
 	if (TimerClockRate)
-		wait = TIMER_RESTART_DELAY + TIMER_FAST_DELAY + TimerPeriodNanos() / NanosPerClock;
+		wait = TIMER_RESTART_DELAY + TIMER_FAST_DELAY + counts * 4;
 	else
 	{
-		// The restart itself counts one. The rest are counted from the
-		// end of this line, or of the next if that has just gone by.
+		// The first count is at the end of this line, or of the next if
+		// that has just gone by.
 		const double now = fmod(CoCoRasterClock(), 912);
-		double lines = (double)UnxlatedTickCounter + GimeTimerOffset() - 1;
 		if (now + TIMER_RESTART_DELAY >= TIMER_LINE_COUNT_CLOCK)
-			++lines;
-		wait = lines * 912 - now;
+			++counts;
+		wait = counts * 912.0 - now;
 	}
 
 	// Deadlines count from the start of the running CPU slice. Cut it, so
@@ -1035,6 +1025,57 @@ void RestartInterruptTimer(unsigned int timer)
 	eventHeap.SetEnabled(evtTimerInterrupt, true);
 	if (gInCpuSlice)
 		CPUCutSlice();
+}
+
+// A reload is pending while the timer is stopped at zero, and for one count
+// after a reload. That count only ends the reload, and until then the counter
+// follows the timer registers. The 1987 GIME reloads at once when the timer
+// expires, but it starts from zero the same way. Read from the 1986 die, and
+// measured on both (github.com/Frozenbeefpie/gime-measurements, section 1).
+static bool TimerReloadPending()
+{
+	const ScheduledEvent& timer = eventHeap.GetEvent(evtTimerInterrupt);
+	if (!timer.enabled)
+		return true;
+	if (TimerClockRate)
+		return false;	// over within an instruction
+	// Still more counts to go than the value itself takes?
+	const double left = (timer.deadline - AccessNanos()) / NanosPerClock;
+	return left > (gTimerLoaded + 1) * 912.0 + (912 - TIMER_LINE_COUNT_CLOCK) + TIMER_RESTART_DELAY + 0.5;
+}
+
+//
+// Restart with new timer value ($FF94 written).
+//
+void RestartInterruptTimer(unsigned int timer)
+{
+	const bool pending = TimerReloadPending();
+	SetMasterTickCounter(timer);
+	gTimerLoaded = UnxlatedTickCounter;
+	if (!UnxlatedTickCounter)
+		eventHeap.SetEnabled(evtTimerInterrupt, false);
+	else if (TimerClockRate)
+		StartTimer(UnxlatedTickCounter + GimeTimerOffset());
+	else
+		// This ends a pending reload on the 1987 GIME, not on the 1986.
+		StartTimer(UnxlatedTickCounter + (pending && !sGime87 ? 2 : 1));
+}
+
+//
+// Change the timer value without restarting ($FF95 written). The next reload
+// uses it, and so does one that is pending: this starts a stopped timer.
+//
+void UpdateInterruptTimer(unsigned int timer)
+{
+	const bool pending = TimerReloadPending();
+	SetMasterTickCounter(timer);
+	if (!pending)
+		return;
+	gTimerLoaded = UnxlatedTickCounter;
+	if (UnxlatedTickCounter)
+		StartTimer(UnxlatedTickCounter + 2);
+	else
+		eventHeap.SetEnabled(evtTimerInterrupt, false);
 }
 
 //
@@ -1066,7 +1107,7 @@ unsigned int GimeTimerOffset()
 }
 
 //
-// Change the timer value without restarting: the next reload uses it.
+// Set the timer value that the next reload uses.
 //
 void SetMasterTickCounter(unsigned int timer)
 {
@@ -1079,6 +1120,7 @@ void MiscReset()
 	MasterTimer=0;
 	TimerClockRate=0;
 	UnxlatedTickCounter=0;
+	gTimerLoaded=0;
 //*************************
 	SoundInterupt=0;//PICOSECOND/44100;
 	NanosToSoundSample=SoundInterupt;

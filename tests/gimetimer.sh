@@ -4,7 +4,8 @@
 #  1. upstream VCC's timer semantics, against the line-period arithmetic:
 #     the counter loads the value plus two; MSB write restarts; LSB-only
 #     write changes the period WITHOUT restarting; value 0 stops it until
-#     the next MSB write
+#     the next write of another value, LSB-only included (measured on real
+#     chips; upstream waits for the MSB). tests/gimestart.sh has the starts
 #  2. the JIT is exact: default (JIT + bursts) produces the SAME counts
 #     as the interpreter with the same slicing
 #  3. bursts agree with per-line slicing to within the dispatch budget
@@ -35,13 +36,13 @@ read -r a1 a2 a3 a4 b1 b2 b3 z c1 c2 <<<"$(echo "$REF" | tr -c '0-9\n' ' ')"
 near() { [ "$1" -ge $(($2-6)) ] && [ "$1" -le $(($2+6)) ]; }   # +-6 passes
 for v in $a1 $a2 $a3 $a4; do near "$v" 1906 || bad "A: 600-line restart period ($v, want ~1906)"; done
 ok "MSB write restarts: 602-line period"
-near "$b1" 1906 || bad "B: LSB-only write restarted the timer ($b1, want ~1906)"
+near "$b1" 1902 || bad "B: LSB-only write restarted the timer ($b1, want ~1902)"
 near "$b2" 2435 && near "$b3" 2435 || bad "B: new 767-line period ($b2 $b3, want ~2435)"
 ok "LSB-only write: no restart, new period from the next reload"
 [ "$z" = 0 ]  || bad "C: timer fired while its value was zero"
-near "$c1" 206 || bad "C: first period after an MSB restart ($c1, want ~206)"
+near "$c1" 208 || bad "C: first period after an LSB-only start ($c1, want ~208)"
 near "$c2" 209 || bad "C: 64-line period after it ($c2, want ~209)"
-ok "zero stops the timer until the next MSB write"
+ok "zero stops the timer, an LSB-only write starts it again"
 
 [ "$DEF" = "$INT" ] || bad "JIT disagrees with the interpreter under the same slicing"
 ok "JIT identical to interpreter"

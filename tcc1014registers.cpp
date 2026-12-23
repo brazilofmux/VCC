@@ -278,7 +278,9 @@ void GimeWrite(unsigned char port,unsigned char data)
 	case 0x90:
 		log("INIT0: %02X CC1=%d MMU=%d IEN=%d FEN=%d", data, bit(7), bit(6), bit(5), bit(4));
 		SetInit0(data);
-		GimeSetInterrupt(GimeIrqState | GimeFirqState);
+		// New enables to the CPU. The IRQ and FIRQ flags are separate sets:
+		// one must not set the other again.
+		GimeSetInterrupt(0);
 		break;
 
 	case 0x91:
@@ -487,8 +489,8 @@ void SetTimerMSB() //94
 
 void SetTimerLSB() //95
 {
-	// does not restart timer but just update the cached time
-	SetMasterTickCounter(GimeTimerCounter());
+	// does not restart a running timer, but starts a stopped one
+	UpdateInterruptTimer(GimeTimerCounter());
 }
 
 void GimeAssertKeyboardInterupt() 

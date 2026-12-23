@@ -4,8 +4,8 @@
 *   A: MSB write restarts: 600 (+2) line period, 4 intervals
 *   B: LSB-only write must NOT restart: first interval still ~602,
 *      then the new 767 (+2) line period
-*   C: value 0 stops the timer, and an LSB-only nonzero write does not
-*      start it again; an MSB write does, with a 64 (+2) line period
+*   C: value 0 stops the timer, and an LSB-only nonzero write starts it
+*      again (measured on 1986 and 1987 chips), with a 64 (+2) line period
 OUTCH   equ     $A002           ; [vector] print char in A
 OUTNUM  equ     $BDCC           ; Color BASIC: print D as unsigned decimal
 
@@ -24,7 +24,10 @@ start   pshs    cc
         ldu     #table
         lda     #4
         lbsr    measn
-* --- B --- (we are just after a fire)
+* --- B --- (just after a fire: let the line end, the reload is over then)
+        lda     #12
+bwait   deca
+        bne     bwait
         lda     #$FF
         sta     $FF95           ; LSB only: period $2FF = 767, no restart
         lda     #3
@@ -40,14 +43,7 @@ cwait   leax    -1,x
         anda    #$20
         sta     zflag           ; expect 0
         lda     #$40
-        sta     $FF95           ; LSB only: 64, still stopped
-cwait2  leax    -1,x
-        bne     cwait2
-        lda     $FF92
-        anda    #$20
-        ora     zflag
-        sta     zflag
-        clr     $FF94           ; MSB: restart with 64
+        sta     $FF95           ; LSB only: starts with 64
         lda     #2
         lbsr    measn
         puls    cc              ; timing done - now print

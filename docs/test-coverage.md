@@ -31,7 +31,7 @@ ourselves is worth more.
 | Part | | Checked by | Judge |
 |---|---|---|---|
 | Frame, sync and interrupt timing | ● | `ct3`, `hsint`, `border` | CT3 |
-| Timer | ● | `gimetimer`, `ct3` | CT3, upstream |
+| Timer | ● | `gimetimer`, `gimestart`, `ct3` | Real 1986 and 1987 chips (Luc Dion), die, CT3 |
 | Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
 | Other memory sizes | — | | |
 | Reading registers the GIME does not drive | ◐ | `gimeread`, 2M only | Craig's #661, from MMU1 |
