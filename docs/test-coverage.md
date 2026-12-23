@@ -31,7 +31,7 @@ ourselves is worth more.
 | Part | | Checked by | Judge |
 |---|---|---|---|
 | Frame, sync and interrupt timing | ● | `ct3`, `hsint`, `border` | CT3 |
-| Frame length, picture lines | ● | `gimetiming`, `height`, `heightmx`; `modesplt` | The gates of the 1986 die, real 1986 and 1987 chips (Luc Dion) |
+| Frame length, picture lines | ● | `gimetiming`, `height`, `heightmx`, `endless`; `modesplt` | The gates of the 1986 die, real 1986 and 1987 chips (Luc Dion) |
 | Timer | ● | `gimetimer`, `gimestart`, `ct3` | Real 1986 and 1987 chips (Luc Dion), die, CT3 |
 | Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
 | Other memory sizes | — | | |

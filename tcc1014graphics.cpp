@@ -442,12 +442,12 @@ void GimeGpu::UpdateScreen8(SystemState *US8State)
 				Attributes=0x18;
 				for (HorzBeam=0;HorzBeam<BytesperRow*ExtendedText;HorzBeam+=ExtendedText)
 				{									
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					Pixel = GetFontRowCC3(Character, rowLine);
 
 					if (ExtendedText==2)
 					{
-						Attributes=buffer[Start+(unsigned char)(HorzBeam+Hoffset)+1];
+						Attributes=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset)+1)];
 						if  ((Attributes & 64) && rowLine == UnderlineRow)	//UnderLine
 							Pixel=255;
 						if ((!BlinkState) && !!(Attributes & 128))
@@ -485,11 +485,11 @@ void GimeGpu::UpdateScreen8(SystemState *US8State)
 				Attributes=0x18;
 				for (HorzBeam=0;HorzBeam<BytesperRow*ExtendedText;HorzBeam+=ExtendedText)
 				{									
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					Pixel = GetFontRowCC3(Character, rowLine);
 					if (ExtendedText==2)
 					{
-						Attributes=buffer[Start+(unsigned char)(HorzBeam+Hoffset)+1];
+						Attributes=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset)+1)];
 						if  ((Attributes & 64) && rowLine == UnderlineRow)	//UnderLine
 							Pixel=255;
 						if ((!BlinkState) && !!(Attributes & 128))
@@ -604,9 +604,9 @@ void GimeGpu::UpdateScreen8(SystemState *US8State)
 				return;
 				for (HorzBeam=0;HorzBeam<BytesperRow*ExtendedText;HorzBeam+=ExtendedText)
 				{									
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					if (ExtendedText==2)
-						Attributes=buffer[Start+(unsigned char)(HorzBeam+Hoffset)+1];
+						Attributes=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset)+1)];
 					else
 						Attributes=0x18;
 					Pixel=cc3Fontdata8x12[(Character & 127) * 8 + (US8State->LineCounter%8)]; 
@@ -695,7 +695,7 @@ void GimeGpu::UpdateScreen8(SystemState *US8State)
 
 				for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam++)
 				{										
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					switch ((Character & 192) >> 6)
 					{
 					case 0:
@@ -6706,13 +6706,13 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 #if USE_GIME_LINELOG
 					ProcessCpuLine(HorzCenter + HorzBeam / ExtendedText * 8);	// HorzBeam counts attributes too
 #endif
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					Pixel = GetFontRowCC3(Character, rowLine);
 					int fg = 1;
 					int bg = 0;
 					if (ExtendedText==2)
 					{
-						Attributes=buffer[Start+(unsigned char)(HorzBeam+Hoffset)+1];
+						Attributes=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset)+1)];
 						fg = 8 + ((Attributes & 56) >> 3);
 						bg = Attributes & 7;
 						if  ((Attributes & 64) && rowLine == UnderlineRow)	//UnderLine
@@ -6756,13 +6756,13 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 #if USE_GIME_LINELOG
 					ProcessCpuLine(HorzCenter + HorzBeam / ExtendedText * 16);	// HorzBeam counts attributes too
 #endif
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					Pixel = GetFontRowCC3(Character, rowLine);
 					int fg = 1;
 					int bg = 0;
 					if (ExtendedText==2)
 					{
-						Attributes=buffer[Start+(unsigned char)(HorzBeam+Hoffset)+1];
+						Attributes=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset)+1)];
 						fg = 8 + ((Attributes & 56) >> 3);
 						bg = Attributes & 7;
 						if  ((Attributes & 64) && rowLine == UnderlineRow)	//UnderLine
@@ -6879,9 +6879,9 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 				break;
 				for (HorzBeam=0;HorzBeam<BytesperRow*ExtendedText;HorzBeam+=ExtendedText)
 				{									
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					if (ExtendedText==2)
-						Attributes=buffer[Start+(unsigned char)(HorzBeam+Hoffset)+1];
+						Attributes=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset)+1)];
 					else
 						Attributes=0x18;
 					Pixel=cc3Fontdata8x12[(Character & 127) * 8 + (y%8)]; 
@@ -6975,7 +6975,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 #if USE_GIME_LINELOG
 					ProcessCpuLine(HorzCenter + HorzBeam * 16);
 #endif
-					Character=buffer[Start+(unsigned char)(HorzBeam+Hoffset)];
+					Character=buffer[VidMask & (Start+(unsigned char)(HorzBeam+Hoffset))];
 					switch ((Character & 192) >> 6)
 					{
 					case 0:
