@@ -109,6 +109,11 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
+	// VCC_AUDIO=1 takes the sound samples the apps do, and drops them. They cut
+	// the CPU slices in other places, which must not change any timing.
+	if (std::getenv("VCC_AUDIO") != nullptr)
+		SetAudioRate(44100);
+
 	// The GIME renderer dominates headless wall time at FrameSkip=1;
 	// VCC_FRAMESKIP=N renders only every Nth frame (emulation is
 	// unaffected) so CPU-tier benchmarks measure the CPU.

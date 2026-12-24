@@ -37,6 +37,11 @@ for cpu in ${CPUS:-0 1}; do
                 for f in 5040 5080 5120 5160 5200 5240 5280 5320; do
                     shot $cpu "${s%:*}-$n-$f" "$keys" $f &
                 done ;;
+            # Frames in which a sound sample comes just before the timer
+            3:92)
+                for f in 5035 5150; do
+                    VCC_AUDIO=1 shot $cpu "${s%:*}-$n-$f-sound" "$keys" $f &
+                done ;;
             esac
             keys="$keys~~~~ "
         done
@@ -85,6 +90,6 @@ for f in shots:
     why = check(load(f))
     if why: bad += 1; print(f"  FAIL: {['6809', '6309'][int(cpu)]} screen {name}: {why}")
 print(f"  {len(shots) - bad} of {len(shots)} screens exact")
-sys.exit(bad != 0 or len(shots) % (41 if sys.argv[2] == '0' else 32) != 0 or not shots)
+sys.exit(bad != 0 or len(shots) % (43 if sys.argv[2] == '0' else 34) != 0 or not shots)
 PY
 echo "ct3: PASS"

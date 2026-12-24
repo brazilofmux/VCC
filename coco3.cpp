@@ -272,10 +272,11 @@ int CoCoInterruptDelay()
 {
 	if (gInCpuSlice)
 		return 0;
-	const int boundary = CycleDrift > 0.001 ? 1 : 0;
-	// An edge on a boundary belongs to the next cycle, as in CPUCycle.
-	const int past = CycleDrift < 0 ? (int)ceil(-CycleDrift - 0.001) - 1 : 0;
-	const int delay = boundary + OverClock - past;
+	// To the first cycle boundary after the edge. An edge on a boundary belongs
+	// to the next cycle, as in CPUCycle: also when the CPU stands on it, after
+	// a slice too short to run.
+	const int boundary = (int)floor(CycleDrift + 0.001) + 1;
+	const int delay = boundary + OverClock;
 	return (delay > 0 ? delay : 0) + gSeenLate;
 }
 
