@@ -30,6 +30,7 @@ static int lineCycles, slips = 0;	// the machine's clock must not slip against t
 
 double CoCoRasterClock();
 int MC6809LiveCycles() { return live; }
+bool MC6809ReadsBeforeLastCycle() { return false; }
 void MC6809CutSlice() { cut = true; }
 int MC6809Exec(int cycles)
 {

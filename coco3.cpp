@@ -266,18 +266,22 @@ static void OnBurstLine()
 // Cycles from where the CPU stands to where it sees an interrupt line
 // asserted now, see CpuCommon.h. Between slices the fraction of a cycle the
 // CPU is short of the event is in CycleDrift, or what it has run past it, if
-// negative. Zero inside a slice.
+// negative. Zero inside a slice, unless the time of the edge is known.
+bool CoCoInCpuSlice() { return gInCpuSlice; }
+static double SliceLiveNanos();
+static double gEdgeInSlice = -1;	// time in the slice of the edge being fired, or -1
 static int gSeenLate = 0;	// more cycles, for the line being asserted
 int CoCoInterruptDelay()
 {
-	if (gInCpuSlice)
+	if (gInCpuSlice && gEdgeInSlice < 0)
 		return 0;
+	const double drift = gInCpuSlice ? (gEdgeInSlice - SliceLiveNanos()) * CyclesPerNano : CycleDrift;
 	// To the first cycle boundary after the edge. An edge on a boundary belongs
 	// to the next cycle, as in CPUCycle: also when the CPU stands on it, after
 	// a slice too short to run.
-	const int boundary = (int)floor(CycleDrift + 0.001) + 1;
-	const int delay = boundary + OverClock;
-	return (delay > 0 ? delay : 0) + gSeenLate;
+	const int boundary = (int)floor(drift + 0.001) + 1;
+	const int delay = boundary + OverClock + gSeenLate;
+	return delay > 0 ? delay : 0;
 }
 
 // Cycles a block may run past the end of the slice about to start, at most
@@ -400,13 +404,26 @@ double CoCoCycleClocks()
 
 void CoCoTimerObserve();
 
-// Bring the sync state up to date before a guest access to it.
-void CoCoLineObserve()
+// Clocks before the end of a read that clears the field sync flag, within which
+// the flag is set too late for it. Only the 6809 has been measured.
+static int FlagClearClocks()
+{
+	const bool longer = EmuState.CpuType != 1 && (OverClock > 1 || MC6809ReadsBeforeLastCycle());
+	return longer ? GimeTiming::FlagClearedClocks : GimeTiming::FlagSeenClocks;
+}
+
+// Bring the sync state up to date before a guest access to it, `clears` for a
+// read that clears the field sync flag.
+void CoCoLineObserve(bool clears)
 {
 	CoCoTimerObserve();
 	if (gInCpuSlice)
 	{
-		eventHeap.FireIfDue(evtFieldSync, AccessNanos());
+		// The access is the last cycle of a load, see AccessNanos.
+		const double end = AccessNanos() + 1 / CyclesPerNano;
+		gEdgeInSlice = eventHeap.GetEvent(evtFieldSync).deadline;
+		eventHeap.FireIfDue(evtFieldSync, end - (clears ? FlagClearClocks() : GimeTiming::FlagSeenClocks) * NanosPerClock);
+		gEdgeInSlice = -1;
 		eventHeap.FireIfDue(evtGimeVsync, AccessNanos());
 	}
 	if (!gBurst.active || gBurst.eventArmed)
@@ -441,7 +458,7 @@ void CoCoLineObserveAndCut()
 	CoCoTimerObserve();
 	if (!gBurst.active)
 		return;
-	CoCoLineObserve();
+	CoCoLineObserve(false);
 	CPUCutSlice();
 }
 
@@ -1030,6 +1047,15 @@ static void ApplyClockSpeed()
 	CycleDrift = CycleDrift * speed / OverClock;
 	OverClock = speed;
 	CyclesPerNano = CyclesPerLine * OverClock / NanosPerLine;
+	// The slow cycles come from a divider that never stops, a whole number to a
+	// line. Coming from an odd number of fast ones the CPU waits for the next.
+	if (speed == 1)
+	{
+		const double at = gRasterNanos * CyclesPerNano - CycleDrift;
+		const double past = at - floor(at + 0.01);
+		if (past > 0.01)
+			CycleDrift -= 1 - past;
+	}
 }
 
 

@@ -230,7 +230,7 @@ uint32_t CpuToRealAddress(uint16_t address)
 
 // Scanline-burst observer (coco3.cpp).
 extern void CoCoLineObserveAndCut();
-extern void CoCoLineObserve();
+extern void CoCoLineObserve(bool clears = false);
 // GIME horizontal interrupt enables may have changed (coco3.cpp).
 extern void CoCoGimeHsyncArm();
 // Is the raster in the border the GIME interrupts for (coco3.cpp)?

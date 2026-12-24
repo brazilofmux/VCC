@@ -503,6 +503,11 @@ static inline bool DebuggerActive()
 // 6809 core has no native chains, so a checked flag in the dispatch
 // loop is the whole cut mechanism.
 static bool gCutRequested = false;
+static unsigned char gOpcode = 0;	// first byte of the instruction now running
+bool MC6809ReadsBeforeLastCycle()
+{
+	return gOpcode < 0x10 || (gOpcode >= 0x60 && gOpcode < 0x80);
+}
 int MC6809LiveCycles()
 {
 	return CycleCounter;
@@ -571,6 +576,7 @@ int MC6809Exec(int CycleFor)
 				for (int i = 0; i < block->num_insns; i++)
 				{
 					unsigned char op = MemFetch8(pc.Reg++);
+					gOpcode = op;
 					HandlerTable[op]();
 					// The slice ends here, perhaps for an interrupt
 					// the rest of the block would run past.
@@ -597,6 +603,7 @@ int MC6809Exec(int CycleFor)
 			}
 
 			unsigned char opcode = MemFetch8(pc.Reg++);
+			gOpcode = opcode;
 			gCycleFor = CycleFor;
 			HandlerTable[opcode]();
 
@@ -640,6 +647,7 @@ debugger_path:
 		}
 		// CPU is stepping.
 		if (EmuState.Debugger.IsStepping()) {
+			gOpcode = MemFetch8(pc.Reg);
 			Do_Opcode(CycleFor);
 			EmuState.Debugger.Halt();
 			return(CycleFor - CycleCounter);
@@ -648,6 +656,7 @@ debugger_path:
 		// Halted instruction pending.
 		if (HaltedInsPending) {
 			VCC::ApplyHaltpoints(false);
+			gOpcode = MemFetch8(pc.Reg);
 			Do_Opcode(CycleFor);
 			VCC::ApplyHaltpoints(true);
 			HaltedInsPending = 0;
@@ -697,6 +706,7 @@ debugger_path:
 			EmuState.Debugger.TraceCaptureBefore(CycleCounter, MC6809GetState());
 		}
 
+		gOpcode = MemFetch8(pc.Reg);
 		Do_Opcode(CycleFor);
 
 		if (EmuState.Debugger.IsTracing()) {
@@ -3736,8 +3746,14 @@ void MC6809DeAssertInterupt(InterruptSource src, Interrupt interrupt)
 	assert(src >= IS_NMI && src < IS_MAX);
 	assert(interrupt >= INT_IRQ && interrupt <= INT_NMI);
 
+	const unsigned char was = InterruptLineOR;
 	InterruptLine[src] &= BitMask(interrupt);
 	RecomputeInterruptOR();
+	if ((was & ~InterruptLineOR) && CoCoInCpuSlice() && !MC6809ReadsBeforeLastCycle())
+	{
+		InterruptClearedLate |= was & ~InterruptLineOR;
+		gClearedSeenAt = gLineSeenAt;
+	}
 }
 
 void MC6809ForcePC(unsigned short NewPC)

@@ -81,6 +81,15 @@ constexpr int HborderClock87(int hres, bool wide, bool graphics)
 }
 constexpr int EarliestFieldSync = 147;	// the 1987, always
 
+// How long before the end of its cycle a read of the PIA must have had the
+// field sync to see its flag, and how long to clear it: one that comes later
+// stays set, and its interrupt comes after all. A plain load at 0.89 MHz clears
+// what it sees. Anything from 8 to 13 and from 24 to 30 gives what Luc Dion's
+// GIMESCOR has from a real CoCo 3 with a 6809; why TST and ROL need so much
+// longer isn't known.
+constexpr int FlagSeenClocks = 10;
+constexpr int FlagClearedClocks = 27;
+
 // ---- Down a frame ----
 //
 // Lines are numbered from the one field sync falls in. That is the last count

@@ -144,7 +144,7 @@ struct cpak_callbacks slot_callbacks = {
 static std::atomic<bool> gPakTickDemand{true};
 
 // Scanline-burst observers (coco3.cpp).
-extern void CoCoLineObserve();
+extern void CoCoLineObserve(bool clears = false);
 extern void CoCoLineObserveAndCut();
 
 static void RefreshPakTickDemand()   // call with gPakMutex held

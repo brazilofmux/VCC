@@ -25,6 +25,7 @@ ourselves is worth more.
 | NMI | ● | `fdcnmi` | the 6809 manual |
 | Illegal opcode and divide traps | — | | |
 | Double speed | ● | `speedchg`, `turbo` (GIME-X); NitrOS-9 runs in it | cycle counts from the 6809 manual |
+| Reads of `$FF02` that lose an interrupt | ◐ | `flagread` | Luc Dion's GIMESCOR, from a real CoCo 3; the 6309 not measured |
 
 ## GIME, SAM and PIAs
 

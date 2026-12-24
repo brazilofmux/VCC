@@ -59,17 +59,32 @@ static inline void RecomputeInterruptOR()
 // timed from there; one asserted by the program itself is seen at once.
 //
 extern int CoCoInterruptDelay();
+extern bool CoCoInCpuSlice();
 static int gLineSeenAt = 0;		// CycleCounter value, this slice
 static int gNextLineSeenAt = 0;	// the same for the slice to come
 
+// A line the program clears with the last cycle of a load has already been
+// looked at for the end of that instruction: if it was seen by then, the
+// interrupt still comes. For the next look only.
+static unsigned char InterruptClearedLate = 0;
+static int gClearedSeenAt = 0;		// CycleCounter value
+
 static inline void SeeLineLater()
 {
-	gNextLineSeenAt = CoCoInterruptDelay();
+	const int delay = CoCoInterruptDelay();
+	if (CoCoInCpuSlice())
+	{
+		if (gLineSeenAt < CycleCounter + delay)
+			gLineSeenAt = CycleCounter + delay;
+	}
+	else
+		gNextLineSeenAt = delay;
 }
 
 // Call before CycleCounter starts again for a new slice.
 static inline void BeginInterruptSlice()
 {
+	gClearedSeenAt -= CycleCounter;
 	const int left = gLineSeenAt - CycleCounter;
 	gLineSeenAt = left > gNextLineSeenAt ? left : gNextLineSeenAt;
 	gNextLineSeenAt = 0;
@@ -83,6 +98,12 @@ static inline void LatchInterrupts()
 {
 	// A line just asserted is not seen yet, see SeeLineLater
 	InterruptLatch = CycleCounter < gLineSeenAt ? InterruptLatch & InterruptLineOR : InterruptLineOR;
+	if (InterruptClearedLate)
+	{
+		if (CycleCounter >= gClearedSeenAt)
+			InterruptLatch |= InterruptClearedLate;
+		InterruptClearedLate = 0;
+	}
 }
 
 //
@@ -91,7 +112,7 @@ static inline void LatchInterrupts()
 //
 static inline bool InterruptsQuiet()
 {
-	return (InterruptLineOR | InterruptLatch) == 0;
+	return (InterruptLineOR | InterruptLatch | InterruptClearedLate) == 0;
 }
 
 //
@@ -99,7 +120,7 @@ static inline bool InterruptsQuiet()
 //
 static inline bool InterruptDeliverable()
 {
-	return (InterruptLineOR & Bit(INT_NMI)) ||
+	return InterruptClearedLate || (InterruptLineOR & Bit(INT_NMI)) ||
 	       ((InterruptLineOR & Bit(INT_FIRQ)) && !cc[F]) ||
 	       ((InterruptLineOR & Bit(INT_IRQ)) && !cc[I]);
 }
@@ -133,5 +154,6 @@ static inline void ClearInterrupts()
 		InterruptLine[is] = 0;
 	InterruptLineOR = 0;
 	InterruptLatch = 0;
+	InterruptClearedLate = 0;
 }
 
