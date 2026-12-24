@@ -229,6 +229,7 @@ uint32_t CpuToRealAddress(uint16_t address)
 }
 
 // Scanline-burst observer (coco3.cpp).
+extern void CoCoPictureObserve();
 extern void CoCoLineObserveAndCut();
 extern void CoCoLineObserve(bool clears = false);
 // GIME horizontal interrupt enables may have changed (coco3.cpp).
@@ -360,11 +361,13 @@ void GimeWrite(unsigned char port,unsigned char data)
 		log("VMODE: %02X BP=%d LPR=%d", data, bit(7), bits(0, 2));
 		gGimeGpu.SetGimeVmode(data);
 		CoCoFrameRateWritten((data & 8) != 0);
+		CoCoPictureObserve();
 		break;
 
 	case 0x99:
 		log("VRES: LPF=%d HR=%d CR=%d", bits(5, 6), bits(2, 4), bits(0, 1));
 		gGimeGpu.SetGimeVres(data);
+		CoCoPictureObserve();
 		break;
 
 	case 0x9A:
