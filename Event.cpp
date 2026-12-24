@@ -278,7 +278,7 @@ namespace VCC
         auto getClocks = [](State& s) { return s.e.GetClocks(); };
         auto getSize = [](State& s) { return s.e.GetSize(); };
         auto getCalls = [](State& s) { return s.c; };
-        auto getTime = [](Event::EventsVector::const_iterator& it) { return it->time; };
+        auto getTime = [](Event::EventsVector::const_iterator it) { return it->time; };
         auto isSortedTime = [=](auto& v) { return isSorted(v, getTime); };
         auto isOrdered = [=](State& s) { return isSortedTime(s.e.Events()); };
         auto getTimeFirst = [=](State& s) { return getTime(s.e.Events().begin()); };
