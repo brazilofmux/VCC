@@ -359,6 +359,7 @@ void GimeWrite(unsigned char port,unsigned char data)
 	case 0x98:
 		log("VMODE: %02X BP=%d LPR=%d", data, bit(7), bits(0, 2));
 		gGimeGpu.SetGimeVmode(data);
+		CoCoFrameRateWritten((data & 8) != 0);
 		break;
 
 	case 0x99:

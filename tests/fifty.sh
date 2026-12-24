@@ -28,15 +28,21 @@ INI
     env "$4" VCC_INI="$d/run.ini" VCC_SHOT_TEXT="$d/screen.txt" VCC_SHOT_FILE="$d/shot.bmp" \
         "$BIN" "$HOME/roms/coco3.rom" "$5" "$6" > "$d/log" 2>&1 || { echo "  FAIL: $1 crashed"; return 1; }
 }
-lines() {
-    run "$1" "$2" "$3" "$4" 1200 $'LOADM"FIFTY"\n~~~~~~~~~~EXEC\n~~' || return 1
-    local got; got="$(sed -n '/^EXEC/,/^OK/p' "$W/$1/screen.txt" | sed '1d;$d' | tr -s ' \n' '  ' | sed 's/^ //;s/ $//')"
+lines() {  # name, cpu, revision, tier, start: counts of a loop before EXEC
+    run "$1" "$2" "$3" "$4" $((1200+${5:-0}*2)) $'LOADM"FIFTY"\n~~~~~~~~~~FORI=1TO'"${5:-0}"$':NEXT:EXEC\n~~' || return 1
+    local got; got="$(sed -n '/:EXEC/,/^OK/p' "$W/$1/screen.txt" | sed '1d;$d' | tr -s ' \n' '  ' | sed 's/^ //;s/ $//')"
     [ "$got" = "$want" ] || { echo "  FAIL: $1: $got"; echo "        want $want"; return 1; }
 }
 fail=0; pids=()
 for cpu in 0 1; do for rev in 0 1; do for tier in X=1 VCC_NO_JIT=1 VCC_NO_BURST=1; do
     lines "lines-$cpu-$rev-$tier" $cpu $rev $tier & pids+=($!)
 done; done; for p in "${pids[@]}"; do wait $p || fail=1; done; pids=(); done
+# A block can run past the end of the line that the bit is switched on, which
+# depends on when the program starts.
+for cpu in 0 1; do for start in 1 8 15 22 29 36 43 50 57 64 71 78 85 92 99 106; do
+    lines "start-$cpu-$start" $cpu 0 X=1 $start & pids+=($!)
+    [ ${#pids[@]} -lt 8 ] || { for p in "${pids[@]}"; do wait $p || fail=1; done; pids=(); }
+done; done
 # The picture: the same keys but for the bit, on a 32, 40 and 80 column screen.
 # 80 columns has $FF98 = 3 and 192 lines, 40 the same: BASIC sets them itself.
 i=0

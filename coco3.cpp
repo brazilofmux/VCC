@@ -502,6 +502,10 @@ static bool gGimeVsyncAimed = false;
 
 static bool Hz50() { return (gGimeGpu.CC3Vmode & 8) != 0; }
 
+// The line on which the next frame begins in place of this one's. Set as the
+// frame begins, and again when the program writes the 50 Hz bit.
+static int gFrameEnd = GimeTiming::FrameLines(false);
+
 static void OnFieldSync()
 {
 	gFieldSyncLow = !gFieldSyncLow;
@@ -509,7 +513,7 @@ static void OnFieldSync()
 	if (sGime87 && !gFieldSyncLow)
 		gStartAddress = GimeStartAddress();
 	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? GimeTiming::FieldSyncLines * NanosPerLine :
-		(GimeTiming::FrameLines(Hz50()) - GimeTiming::FieldSyncLines) * NanosPerLine +
+		(gFrameEnd - GimeTiming::FieldSyncLines) * NanosPerLine +
 		GimeTiming::EarliestFieldSync * NanosPerClock - gFieldSyncNanos);
 }
 
@@ -555,9 +559,13 @@ static void ExpectGimeVsync(int line)
 
 static void AimFieldSync()
 {
-	gFieldSyncLow = false;
+	gFrameEnd = GimeTiming::NextFrameEnd(0, Hz50());
 	gFieldSyncNanos = GimeFieldSyncClock() * NanosPerClock;
-	ScheduleAt(evtFieldSync, gFieldSyncNanos);
+	// A block that ran past the end of the last frame may have met field sync
+	// already. It must not fall twice.
+	const bool fallen = gFieldSyncLow && eventHeap.GetEvent(evtFieldSync).enabled;
+	gFieldSyncLow = fallen;
+	ScheduleAt(evtFieldSync, gFieldSyncNanos + (fallen ? GimeTiming::FieldSyncLines * NanosPerLine : 0));
 
 	gGimeVsyncAimed = false;
 	gGimeVsyncLine = -1;
@@ -566,20 +574,29 @@ static void AimFieldSync()
 	ExpectGimeVsync(0);
 }
 
-// A line begins, or the next frame does in its place. If it is a line, keep
-// the waiting field sync off it: it may have been put there before the
-// program switched to 50 Hz.
+// The program wrote the 50 Hz bit. A block can run past the end of the line
+// it began in, so it is the place of the write that counts: once the last line
+// has ended, so has the frame. (The renderer may not have the bit yet.)
+void CoCoFrameRateWritten(bool hz50)
+{
+	const double clock = gFrameLines * (double)GimeTiming::LineClocks + CoCoRasterClock();
+	const int line = (int)(clock / GimeTiming::LineClocks);
+	if (line >= gFrameEnd)
+		return;
+	const int end = GimeTiming::NextFrameEnd(line, hz50);
+	if (end == gFrameEnd)
+		return;
+	gFrameEnd = end;
+	// While field sync is low, or about to fall, its rise sees to the rest.
+	if (gFieldSyncLow || line < 1)
+		return;
+	const double wait = gFrameEnd * (double)GimeTiming::LineClocks + GimeTiming::EarliestFieldSync - clock;
+	ScheduleAt(evtFieldSync, AccessNanos() + wait * NanosPerClock);
+}
+
 static bool FrameGoesOn(int line)
 {
-	if (line < GimeTiming::FrameLines(false))
-		return true;
-	if (GimeTiming::FrameEnds(line, Hz50()))
-		return false;
-	int next = line + 1;
-	while (!GimeTiming::FrameEnds(next, Hz50()))
-		++next;
-	ScheduleAt(evtFieldSync, (next - line) * NanosPerLine + GimeTiming::EarliestFieldSync * NanosPerClock);
-	return true;
+	return line < gFrameEnd;
 }
 
 static void AimGimeVsync()

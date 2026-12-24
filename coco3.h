@@ -34,6 +34,7 @@ void SetClockSpeed(unsigned int Cycles);
 double CoCoFrameRate();	// frames a second, as the last one went
 void CoCoClockSpeedWritten();
 void CoCoStartAddressObserve();
+void CoCoFrameRateWritten(bool hz50);
 #endif
 DisplayDetails GetDisplayDetails(const int clientWidth, const int clientHeight);
 void SetSndOutMode(unsigned char);

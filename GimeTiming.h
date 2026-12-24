@@ -99,6 +99,15 @@ constexpr bool FrameEnds(int line, bool hz50)
 	return line >= FrameLines(false) && (count & last) == last;
 }
 
+// The line after `line` on which the next frame begins.
+constexpr int NextFrameEnd(int line, bool hz50)
+{
+	do
+		++line;
+	while (!FrameEnds(line, hz50));
+	return line;
+}
+
 // A frame of 50 Hz has 27 more lines above the picture (Daniel Spears, GVPOS).
 constexpr int ExtraTopLines(bool hz50) { return hz50 ? 27 : 0; }
 
