@@ -63,7 +63,6 @@ AudioHistory gAudioHistory[AudioHistorySize];
 int gAudioHistoryCount = 0;
 #endif
 
-constexpr auto RENDERS_PER_BLINK_TOGGLE = 16u;
 
 //****************************************
 	static double SoundInterupt=0;
@@ -92,7 +91,6 @@ static unsigned int UnxlatedTickCounter = 0;
 static bool sGime87 = false;	// false = 1986 GIME, true = 1987 GIME
 bool CoCoGime87() { return sGime87; }
 static double NanosThisLine=0;
-static unsigned char BlinkPhase=1;
 static unsigned int AudioBuffer[16384];
 static unsigned char CassBuffer[8192];
 static unsigned int AudioIndex = 0;
@@ -131,22 +129,12 @@ static bool gInCpuSlice = false;
 // it is negative, meaning the CPU started this slice that many cycles
 // ahead of event-heap time.
 static double gSliceDriftIn = 0;
-static double TimerPeriodNanos();
-static unsigned int gTimerLoaded = 0;	// value the timer is counting
-
-static void OnTimerInterrupt()
-{
-	GimeAssertTimerInterupt();
-	// Reload with the value as it is now. Zero stops the timer.
-	gTimerLoaded = UnxlatedTickCounter;
-	eventHeap.SetRearmDelta(evtTimerInterrupt, TimerPeriodNanos());
-}
+static void OnTimerInterrupt();
 
 static void OnAudioSample()
 {
 	AudioEvent();
 }
-void SetMasterTickCounter();
 void (GimeGpu::*DrawTopBoarder[4])(SystemState *) ={ &GimeGpu::DrawTopBoarder8,&GimeGpu::DrawTopBoarder16,&GimeGpu::DrawTopBoarder24,&GimeGpu::DrawTopBoarder32 };
 void (GimeGpu::*DrawBottomBoarder[4])(SystemState *) ={ &GimeGpu::DrawBottomBoarder8,&GimeGpu::DrawBottomBoarder16,&GimeGpu::DrawBottomBoarder24,&GimeGpu::DrawBottomBoarder32 };
 void (GimeGpu::*UpdateScreen[4])(SystemState *) ={ &GimeGpu::UpdateScreen8,&GimeGpu::UpdateScreen16,&GimeGpu::UpdateScreen24,&GimeGpu::UpdateScreen32 };
@@ -409,9 +397,12 @@ double CoCoCycleClocks()
 	return 1 / CyclesPerNano / NanosPerClock;
 }
 
+void CoCoTimerObserve();
+
 // Bring the sync state up to date before a guest access to it.
 void CoCoLineObserve()
 {
+	CoCoTimerObserve();
 	if (gInCpuSlice)
 	{
 		eventHeap.FireIfDue(evtFieldSync, AccessNanos());
@@ -446,6 +437,7 @@ static bool EdgesWantedOnTime()
 
 void CoCoLineObserveAndCut()
 {
+	CoCoTimerObserve();
 	if (!gBurst.active)
 		return;
 	CoCoLineObserve();
@@ -825,12 +817,6 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 
 //********************************Start of frame Render*****************************************************
 
-	// Blink state toggle
-	if (BlinkPhase++ > RENDERS_PER_BLINK_TOGGLE && !EmuState.Debugger.IsHalted()) {
-		gGimeGpu.TogBlinkState();
-		BlinkPhase = 0;
-	}
-
 	// The frame begins with the line field sync falls in: four blank lines
 	// while it is low and three after it rises.
 	gFrameLines = 0;
@@ -1146,14 +1132,13 @@ _inline void CPUCycle(double NanosToRun)
 			// normal exit overshoots (drift <= 0) plus a fraction.
 			if (CycleDrift >= 1)
 			{
-				const double back = floor(CycleDrift);
+				// No more than this slice brought: the rest was owed before.
+				const double back = (std::min)(floor(CycleDrift), nanosToConsume * CyclesPerNano);
 				// Shrink this slice to what actually executed: the
 				// remainder then stays in NanosThisLine for the next
 				// loop pass, and AdvanceTime below sees only the
 				// guest time that really elapsed.
-				nanosToConsume -= back / CyclesPerNano;
-				if (nanosToConsume < 0)
-					nanosToConsume = 0;
+				nanosToConsume = (std::max)(0.0, nanosToConsume - back / CyclesPerNano);
 				CycleDrift -= back;
 			}
 		}
@@ -1179,142 +1164,160 @@ _inline void CPUCycle(double NanosToRun)
 	EmuState.Debugger.TraceEmulatorCycle(VCC::TraceEvent::EmulatorCycle, 20, 0, 0, 0, emulationCycles, emulationDrift);
 }
 
-// GIME timer. The counter loads the value plus GimeTimerOffset() and counts scanlines as each ends, or 4 clocks a
-// tick. In line mode the interrupt comes with the next hsync fall.
-constexpr int TIMER_LINE_COUNT_CLOCK = GimeTiming::TimerLineClock;
-constexpr int TIMER_RESTART_DELAY = GimeTiming::TimerWriteDelay;
+// GIME timer, by the rules Luc Dion measured on both chips (GIME Twins,
+// github.com/Frozenbeefpie/gime-twins, SPEC.md section 1). It counts as each
+// line ends, or every 4 clocks. A count with a reload pending loads the
+// register instead. The count after the counter has reached zero is the one
+// that interrupts: the 1987 reloads with it, the 1986 with the next one, and
+// if the register is zero the timer stops, with a reload pending.
+//
+// Only that last count is an event. The counter is what is left until then.
 
-static double TimerPeriodNanos()
+static unsigned int gTimerLeft = 0;		// counts to the interrupt as last set, 0 = none
+static bool gTimerReload = true;		// the first of them loads the register
+static bool gTimerStopped = true;		// stopped, until that load
+
+static double TimerCountClocks() { return TimerClockRate ? 4 : GimeTiming::LineClocks; }
+
+// An access counts for the timer this many clocks later than for the raster,
+// reads and writes alike: 12 to 15 suit both Luc's cases and Craig Allsop's
+// CT3. A count in the same clock comes before it. The margin keeps rounding
+// from putting it after.
+constexpr double TimerAccessClocks = 12 + 0.001;
+
+static double TimerAccessNanos() { return AccessNanos() + TimerAccessClocks * NanosPerClock; }
+
+// Clocks from the last count to a write now.
+static double TimerPhase()
 {
-	if (!UnxlatedTickCounter)
-		return 0;
-	return (UnxlatedTickCounter + GimeTimerOffset()) * (TimerClockRate ? 4 : 912) * NanosPerClock;
+	return fmod(CoCoRasterClock() + TimerAccessClocks, TimerCountClocks());
 }
 
-// Start counting so that the timer fires after this many counts.
-static void StartTimer(unsigned int counts)
-{
-	double wait;
-	if (TimerClockRate)
-		wait = TIMER_RESTART_DELAY + counts * 4;
-	else
-	{
-		// The first count is at the end of this line, or of the next if
-		// that has just gone by.
-		const double now = fmod(CoCoRasterClock(), 912);
-		if (now + TIMER_RESTART_DELAY >= TIMER_LINE_COUNT_CLOCK)
-			++counts;
-		wait = counts * 912.0 - now;
-	}
-
-	// Deadlines count from the start of the running CPU slice. Cut it, so
-	// one that falls inside it is honored on time.
-	eventHeap.SetDeadline(evtTimerInterrupt, AccessNanos() + wait * NanosPerClock);
-	eventHeap.SetEnabled(evtTimerInterrupt, true);
-	if (gInCpuSlice)
-		CPUCutSlice();
-}
-
-// A reload is pending while the timer is stopped at zero, and for one count
-// after a reload. That count only ends the reload, and until then the counter
-// follows the timer registers. The 1987 GIME reloads at once when the timer
-// expires, but it starts from zero the same way. Read from the 1986 die, and
-// measured on both (github.com/Frozenbeefpie/gime-measurements, section 1).
-static bool TimerReloadPending()
+// Counts still to come before the interrupt, with that one.
+static unsigned int TimerCountsLeft()
 {
 	const ScheduledEvent& timer = eventHeap.GetEvent(evtTimerInterrupt);
 	if (!timer.enabled)
-		return true;
-	if (TimerClockRate)
-		return false;	// over within an instruction
-	// Still more counts to go than the value itself takes?
-	const double left = (timer.deadline - AccessNanos()) / NanosPerClock;
-	return left > (gTimerLoaded + 1) * 912.0 + (912 - TIMER_LINE_COUNT_CLOCK) + TIMER_RESTART_DELAY + 0.5;
+		return 0;
+	const double left = (timer.deadline - TimerAccessNanos()) / NanosPerClock;
+	return (unsigned int)(std::max)(0.0, ceil(left / TimerCountClocks()));
+}
+
+static bool TimerReloadPending()
+{
+	return gTimerReload && TimerCountsLeft() == gTimerLeft;
 }
 
 // Stopped at zero, the timer holds its interrupt signal on: enabling the
 // interrupt then sets the flag at once.
 bool GimeTimerStopped()
 {
-	return !eventHeap.GetEvent(evtTimerInterrupt).enabled;
+	return gTimerStopped && TimerReloadPending();
 }
 
-// Zero was written to $FF94. Reaching zero is what interrupts, so a running
-// timer does it once more: at the next count, but at once on the 1987 GIME
-// unless the CPU is at 1.79 MHz and hsync more than 8 cycles ago (measured,
-// line clock only). With a reload pending the signal is on already.
-static void StopTimer(bool pending)
+// Interrupt after this many counts.
+static void StartTimer(unsigned int counts, bool reload, bool stopped)
 {
-	if (pending)
-	{
-		eventHeap.SetEnabled(evtTimerInterrupt, false);
+	gTimerLeft = counts;
+	gTimerReload = reload;
+	gTimerStopped = stopped;
+	eventHeap.SetEnabled(evtTimerInterrupt, counts > 0);
+	if (!counts)
 		return;
-	}
-	if (sGime87 && !TimerClockRate && (OverClock == 1 || fmod(CoCoRasterClock(), 912) <= 8 * 8))
-	{
-		eventHeap.SetEnabled(evtTimerInterrupt, false);
-		GimeAssertTimerInterupt();
-		return;
-	}
-	StartTimer(1);
+	// Deadlines count from the start of the running CPU slice. Cut it, so
+	// one that falls inside it is honored on time.
+	const double wait = -TimerPhase() + counts * TimerCountClocks();
+	eventHeap.SetDeadline(evtTimerInterrupt, TimerAccessNanos() + wait * NanosPerClock);
+	if (gInCpuSlice)
+		CPUCutSlice();
 }
 
-//
-// Restart with new timer value ($FF94 written).
-//
+// The interrupt. Every second one turns blinking text on or off, on both chips
+// (measured by Luc Dion, and read on the 1986 die).
+static void TimerInterrupt()
+{
+	GimeAssertTimerInterupt();
+	static bool second = false;
+	if ((second = !second) == false)
+		gGimeGpu.TogBlinkState();
+}
+
+static void OnTimerInterrupt()
+{
+	TimerInterrupt();
+	const unsigned int value = UnxlatedTickCounter;
+	gTimerStopped = value == 0;
+	gTimerReload = gTimerStopped || !sGime87;
+	gTimerLeft = !value ? 0 : value + (gTimerReload ? 2 : 1);
+	eventHeap.SetRearmDelta(evtTimerInterrupt, gTimerLeft * TimerCountClocks() * NanosPerClock);
+}
+
+// An interrupt that was due before a guest access has come.
+void CoCoTimerObserve()
+{
+	if (gInCpuSlice)
+		eventHeap.FireIfDue(evtTimerInterrupt, TimerAccessNanos());
+}
+
+// $FF94 was written: the counter takes the register, unless that is zero.
 void RestartInterruptTimer(unsigned int timer)
 {
 	const bool pending = TimerReloadPending();
-	SetMasterTickCounter(timer);
-	gTimerLoaded = UnxlatedTickCounter;
-	if (!UnxlatedTickCounter)
-		StopTimer(pending);
-	else if (TimerClockRate)
-		StartTimer(UnxlatedTickCounter + GimeTimerOffset());
-	else
+	const bool stopped = GimeTimerStopped();
+	UnxlatedTickCounter = timer & 0xFFF;
+	if (UnxlatedTickCounter)
+	{
 		// This ends a pending reload on the 1987 GIME, not on the 1986.
-		StartTimer(UnxlatedTickCounter + (pending && !sGime87 ? 2 : 1));
+		const bool reload = pending && !sGime87;
+		StartTimer(UnxlatedTickCounter + (reload ? 2 : 1), reload, stopped && reload);
+	}
+	else if (stopped)
+		StartTimer(0, true, true);
+	// The counter is cleared, so a running timer stops at the next count, with
+	// an interrupt. On the 1987 it does at once, unless the CPU is at 1.79 MHz
+	// and hsync more than 8 cycles ago (line clock only).
+	else if (sGime87 && !TimerClockRate && (OverClock == 1 || fmod(CoCoRasterClock() + TimerAccessClocks, 912) < 9 * 8))
+	{
+		StartTimer(0, true, true);
+		TimerInterrupt();
+	}
+	else
+		StartTimer(1, false, false);
 }
 
-//
-// Change the timer value without restarting ($FF95 written). The next reload
-// uses it, and so does one that is pending: this starts a stopped timer.
-//
+// $FF95 was written. It is only used by the next reload, and so by one that is
+// pending: this starts a stopped timer.
 void UpdateInterruptTimer(unsigned int timer)
 {
 	const bool pending = TimerReloadPending();
-	SetMasterTickCounter(timer);
+	const bool stopped = GimeTimerStopped();
+	UnxlatedTickCounter = timer & 0xFFF;
 	if (!pending)
 		return;
-	gTimerLoaded = UnxlatedTickCounter;
 	if (UnxlatedTickCounter)
-		StartTimer(UnxlatedTickCounter + 2);
+		StartTimer(UnxlatedTickCounter + 2, true, stopped);
 	else
-		eventHeap.SetEnabled(evtTimerInterrupt, false);
+		StartTimer(stopped ? 0 : 1, true, stopped);
 }
 
 //
 // Setup new timer clock rate, if changed.
-// 
-// 0 = 63.695uS  (1/60*262)  1 scanline time
-// 1 = 279.265nS (1/ColorBurst) 
 //
-void SetTimerClockRate(unsigned char rate)	
-{											
-	auto clockRate = rate ? 1 : 0;
-	// only update clock rate if changed
-	if (TimerClockRate == clockRate) return;
-
-	// The timer does not restart: the counts still to go carry on at the new
-	// rate (measured). StartTimer's wait is up to this much over whole counts.
-	const double extra = TIMER_RESTART_DELAY;
-	const double left = (eventHeap.GetEvent(evtTimerInterrupt).deadline - AccessNanos()) / NanosPerClock - extra;
-	const double counts = ceil(left / (TimerClockRate ? 4 : 912) - 0.01);
+// 0 = 63.695uS  (1/60*262)  1 scanline time
+// 1 = 279.265nS (1/ColorBurst)
+//
+void SetTimerClockRate(unsigned char rate)
+{
+	const unsigned int clockRate = rate ? 1 : 0;
+	if (TimerClockRate == clockRate)
+		return;
+	// The timer does not restart: what is left goes on at the new rate.
+	const bool pending = TimerReloadPending();
+	const bool stopped = GimeTimerStopped();
+	const unsigned int left = TimerCountsLeft();
 	TimerClockRate = clockRate;
-	SetMasterTickCounter(UnxlatedTickCounter);
-	// With no count to go the interrupt is on its way, leave it.
-	if (!GimeTimerStopped() && counts >= 1)
-		StartTimer((unsigned int)counts);
+	if (left)
+		StartTimer(left, pending, stopped);
 }
 
 void SetGime87(bool gime87)
@@ -1322,27 +1325,14 @@ void SetGime87(bool gime87)
 	sGime87 = gime87;
 }
 
-// Extra timer counts on top of the stored value: 2 on the 1986 GIME, 1 on the 1987 GIME.
-unsigned int GimeTimerOffset()
-{
-	return sGime87 ? 1 : 2;
-}
-
-//
-// Set the timer value that the next reload uses.
-//
-void SetMasterTickCounter(unsigned int timer)
-{
-	UnxlatedTickCounter = timer & 0xFFF;
-	eventHeap.SetRearmDelta(evtTimerInterrupt, TimerPeriodNanos());
-}
-
 void MiscReset()
 {
 	MasterTimer=0;
 	TimerClockRate=0;
 	UnxlatedTickCounter=0;
-	gTimerLoaded=0;
+	gTimerLeft=0;
+	gTimerReload=true;
+	gTimerStopped=true;
 	gFrame = {};
 	gStartAddress = 0;
 	gVerticalScroll = 0;

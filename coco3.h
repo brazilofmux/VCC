@@ -43,10 +43,8 @@ void SetTimerClockRate (unsigned char);
 void RestartInterruptTimer(unsigned int);
 void UpdateInterruptTimer(unsigned int);
 bool GimeTimerStopped();
-void SetMasterTickCounter(unsigned int);
 // GIME revision: the timer runs value+2 counts on the 1986 GIME, value+1 on the 1987 GIME (and GIME-X)
 void SetGime87(bool gime87);
-unsigned int GimeTimerOffset();
 void MiscReset();
 void PasteBASICWithNew();
 void PasteBASIC();

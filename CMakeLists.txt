@@ -199,6 +199,10 @@ add_executable(vcc-headless headless/main.cpp headless/stubs.cpp)
 target_link_libraries(vcc-headless PRIVATE vcc-shell)
 add_dependencies(vcc-headless harddisk fd502 mpi)
 
+# tests/gimetimes.sh
+add_executable(vcc-gimetimes EXCLUDE_FROM_ALL tests/host/gimetimes.cpp headless/stubs.cpp)
+target_link_libraries(vcc-gimetimes PRIVATE vcc-shell)
+
 # SDL shell: built when SDL2 is available (brew install sdl2; on
 # Windows, unzip SDL2-devel-<ver>-VC.zip into external/ and its cmake
 # config is picked up from here).
