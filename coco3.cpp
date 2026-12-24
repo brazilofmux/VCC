@@ -1103,7 +1103,9 @@ _inline void CPUCycle(double NanosToRun)
 	}();
 	if (cycle_stats) ++stat_calls;
 
-	while (NanosThisLine >= 1)
+	// What is left goes to the next line. It has to be far less than the 0.001
+	// cycle by which boundaries are rounded: 1 ns is 0.0018 cycle at 1.79 MHz.
+	while (NanosThisLine >= 0.001)
 	{
 		if (cycle_stats) ++stat_slices;
 		ApplyClockSpeed();
