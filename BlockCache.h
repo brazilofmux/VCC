@@ -28,10 +28,11 @@ This file is part of VCC (Virtual Color Computer).
 // subsequent executions use the cached instruction count and cycle cost to
 // execute the block in a tight loop without per-instruction interrupt checks.
 //
-// Write invalidation: A 64KB reverse map tracks which block (if any) covers
-// each logical address. When memory is written, the reverse map provides O(1)
-// lookup to find and invalidate the affected block. This handles self-modifying
-// code, code loading, and other dynamic code scenarios.
+// Write invalidation: blocks overlap freely, so every block is on the list of
+// each 256-byte page it touches, and a write to one of its bytes finds all the
+// blocks covering that byte there. A 64KB map of the addresses that blocks have
+// covered lets the other writes pass without looking at the list. This handles
+// self-modifying code, code loading, and other dynamic code scenarios.
 //
 // MMU changes invalidate the entire cache since logical-to-physical mappings
 // have changed.
@@ -122,7 +123,7 @@ public:
         memset(blocks_, 0, sizeof(blocks_));
         memset(reverseMap_, 0xFF, sizeof(reverseMap_));  // fill with NO_BLOCK
         memset(pageBitmap_, 0, sizeof(pageBitmap_));
-        for (auto& v : pageTraceBlocks_)
+        for (auto& v : pageBlocks_)
             v.clear();
         generation_ = 1;  // start at 1 so 0-initialized blocks are invalid
     }
@@ -130,11 +131,10 @@ public:
     // Look up a block by its starting PC. Returns nullptr if not cached.
     // Is this address inside a LIVE block that starts elsewhere?
     // Recording from such an address would create an overlapping block
-    // that the one-owner reverse-map invariant then kills the incumbent
-    // for - churn that dismantles unrolled loops every time an
-    // interrupt resumes mid-loop. The caller single-steps without
-    // recording instead; a few instructions later it reaches the
-    // incumbent's start and chains normally.
+    // every time an interrupt resumes mid-loop. The caller can
+    // single-step without recording instead; a few instructions later
+    // it reaches the incumbent's start and chains normally. Only the
+    // latest block to cover the address is looked at.
     bool CoveredByLiveBlock(uint16_t pc) const
     {
         const uint16_t owner = reverseMap_[pc];
@@ -185,89 +185,63 @@ public:
         if (!(pageBitmap_[address >> 11] & (1 << ((address >> 8) & 7))))
             return false;
 
+        // No block has covered this byte since it was last found free.
+        if (reverseMap_[address] == NO_BLOCK)
+            return false;
+
+        // Every block covering the byte goes, not just the latest one:
+        // DECB enters its CHRGET at $A1, $A3 and $A5, and each of those
+        // blocks holds the operand that CHRGET rewrites. Entries of
+        // blocks that are gone are dropped on the way.
         bool invalidated = false;
-
-        // Reverse-map owner: the one block the map credits with this
-        // address. Overlapping non-trace blocks not currently mapped
-        // are the known-theoretical residue (see ClaimReverseMap).
-        uint16_t block_pc = reverseMap_[address];
-        if (block_pc != NO_BLOCK)
+        auto& list = pageBlocks_[address >> 8];
+        for (size_t i = 0; i < list.size(); )
         {
-            CachedBlock& b = blocks_[block_pc & CACHE_MASK];
-            if (b.generation == generation_ && b.start_pc == block_pc)
+            CachedBlock& b = blocks_[list[i] & CACHE_MASK];
+            bool drop = b.generation != generation_ || b.start_pc != list[i];
+            if (!drop)
             {
+                bool covers = false;
                 ForEachBlockRange(b.start_pc, b.num_insns, b.insns, b.taken_mask,
-                                  [this, &b](uint16_t s, uint16_t e) {
-                                      ReleaseReverseMap(b.start_pc, s, e);
+                                  [&](uint16_t s, uint16_t e) {
+                                      if ((uint16_t)(address - s) < (uint16_t)(e - s))
+                                          covers = true;
                                   });
-                b.generation = 0;  // invalidate
-                stats_.invalidations++;
-                invalidated = true;
+                if (covers)
+                {
+                    b.generation = 0;
+                    stats_.invalidations++;
+                    invalidated = drop = true;
+                }
             }
-            else
+            if (drop)
             {
-                // Stale reverse map entry — block was already evicted
-                // or generation changed.
-                reverseMap_[address] = NO_BLOCK;
-            }
-        }
-
-        // Taken-direction trace blocks overlap freely and cannot rely
-        // on the one-owner map, so they register in per-page lists and
-        // every code write walks its page's list with a precise range
-        // check. This path costs nothing unless a write lands on a
-        // page that holds trace code. Stale entries lazy-clean here.
-        auto& tv = pageTraceBlocks_[address >> 8];
-        for (size_t i = 0; i < tv.size(); )
-        {
-            const uint16_t tpc = tv[i];
-            CachedBlock& tb = blocks_[tpc & CACHE_MASK];
-            if (tb.generation != generation_ || tb.start_pc != tpc ||
-                tb.taken_mask == 0)
-            {
-                tv[i] = tv.back();
-                tv.pop_back();
-                continue;
-            }
-            bool covers = false;
-            ForEachBlockRange(tb.start_pc, tb.num_insns, tb.insns,
-                              tb.taken_mask,
-                              [&](uint16_t s, uint16_t e) {
-                                  if ((uint16_t)(address - s) < (uint16_t)(e - s))
-                                      covers = true;
-                              });
-            if (covers)
-            {
-                tb.generation = 0;
-                stats_.invalidations++;
-                invalidated = true;
-                tv[i] = tv.back();
-                tv.pop_back();
+                list[i] = list.back();
+                list.pop_back();
             }
             else
                 ++i;
         }
-
+        reverseMap_[address] = NO_BLOCK;
         return invalidated;
     }
 
-    // Register a taken-direction trace block in the per-page lists so
-    // InvalidateIfCached can find it regardless of reverse-map
-    // ownership. Idempotent (re-registering after incumbent survival
-    // is fine). No-op for contiguous blocks.
-    void RegisterTracePages(const CachedBlock& b)
+    // Note a live block's bytes, and put it on the list of every page it
+    // touches, so that InvalidateIfCached finds it. Safe to repeat.
+    void RegisterBlock(const CachedBlock& b)
     {
-        if (b.taken_mask == 0)
-            return;
         ForEachBlockRange(b.start_pc, b.num_insns, b.insns, b.taken_mask,
                           [this, &b](uint16_t s, uint16_t e) {
                               if (s == e)
                                   return;
+                              for (uint16_t a = s; a != e; a++)
+                                  reverseMap_[a] = b.start_pc;
+                              MarkPageBits(s, e);
                               const int sp = (s >> 8) & 0xFF;
                               const int ep = ((uint16_t)(e - 1) >> 8) & 0xFF;
                               for (int p = sp; ; p = (p + 1) & 0xFF)
                               {
-                                  auto& v = pageTraceBlocks_[p];
+                                  auto& v = pageBlocks_[p];
                                   if (std::find(v.begin(), v.end(), b.start_pc) == v.end())
                                       v.push_back(b.start_pc);
                                   if (p == ep)
@@ -390,28 +364,12 @@ public:
 
         CachedBlock& slot = blocks_[block.start_pc & CACHE_MASK];
 
-        // If we're replacing a stale entry from before our generation,
-        // its reverse-map entries are already invisible (generation
-        // mismatch); no cleanup needed.
-        if (slot.generation == generation_)
-            ForEachBlockRange(slot.start_pc, slot.num_insns, slot.insns,
-                              slot.taken_mask,
-                              [this, &slot](uint16_t s, uint16_t e) {
-                                  ReleaseReverseMap(slot.start_pc, s, e);
-                              });
-
         slot = block;
         slot.generation = generation_;
         slot.exec_count = 0;
         slot.pure_thunk = 0;
 
-        ForEachBlockRange(slot.start_pc, slot.num_insns, slot.insns,
-                          slot.taken_mask,
-                          [this, &slot](uint16_t s, uint16_t e) {
-                              ClaimReverseMap(slot.start_pc, s, e);
-                              MarkPageBits(s, e);
-                          });
-        RegisterTracePages(slot);
+        RegisterBlock(slot);
 
         stats_.blocks_recorded++;
         return &slot;
@@ -423,10 +381,6 @@ public:
         CachedBlock& b = blocks_[pc & CACHE_MASK];
         if (b.generation == generation_ && b.start_pc == pc)
         {
-            ForEachBlockRange(b.start_pc, b.num_insns, b.insns, b.taken_mask,
-                              [this, &b](uint16_t s, uint16_t e) {
-                                  ReleaseReverseMap(b.start_pc, s, e);
-                              });
             b.generation = 0;
             stats_.invalidations++;
         }
@@ -461,8 +415,9 @@ private:
     CachedBlock blocks_[CACHE_SIZE];
 
     // Reverse map: for each address in the 64KB logical space, stores the
-    // start_pc of the cached block covering that address, or NO_BLOCK.
-    // This gives O(1) lookup on memory writes.
+    // start_pc of the latest block to cover that address, or NO_BLOCK if
+    // none has since a write last cleared it. Others may cover it too, and
+    // the one named may be gone: pageBlocks_ has the truth.
     uint16_t reverseMap_[65536];
 
     // Coarse page bitmap: one bit per 256-byte page (32 bytes total).
@@ -470,9 +425,9 @@ private:
     // Fits in a single L1 cache line for fast rejection of data-page writes.
     uint8_t pageBitmap_[32];
 
-    // Per 256-byte page: start PCs of taken-direction trace blocks
-    // touching the page (see RegisterTracePages / InvalidateIfCached).
-    std::vector<uint16_t> pageTraceBlocks_[256];
+    // Per 256-byte page: start PCs of the blocks touching the page (see
+    // RegisterBlock / InvalidateIfCached).
+    std::vector<uint16_t> pageBlocks_[256];
 
     // Generation counter for O(1) bulk invalidation.
     // Blocks are valid only if their generation matches this value.
@@ -510,45 +465,6 @@ private:
         (void)end_pc;
     }
 
-    // Mark the reverse map for a block's address range.
-    // Claim [range_start, range_end) for the block whose start PC is
-    // `owner` (which is NOT the range start for the secondary ranges of
-    // a taken-direction trace!). INVARIANT: every live block's every
-    // byte maps to that block, so a write invalidates the one true
-    // owner and no stale overlapping block can survive. Traces overlap
-    // freely - several trace blocks can each contain the same
-    // self-modified instruction (DECB's CHRGET taught us this the hard
-    // way) - so claiming an address owned by a DIFFERENT live block
-    // invalidates that block; its other map entries go stale and
-    // lazy-clean in InvalidateIfCached.
-    void ClaimReverseMap(uint16_t owner, uint16_t range_start, uint16_t range_end)
-    {
-        // Overlapping blocks are a design feature (the ROM prepopulator
-        // seeds blocks at every instruction boundary; superblocks
-        // stagger); later claimants simply take over the map entry. An
-        // eager kill-the-previous-owner variant proved correct but
-        // dismantled the prepopulated fabric wholesale (-7%). The
-        // residual hazard - a write invalidating only the mapped owner
-        // while an unmapped overlapping block goes stale - is closed
-        // for the self-modifying case by the recorder's code-write
-        // split plus ReplayBlock's generation check, and bulk MMU
-        // invalidations cover code reloads in practice. A per-page
-        // epoch scheme would close it fully; see docs.
-        for (uint16_t a = range_start; a != range_end; a++)
-            reverseMap_[a] = owner;
-    }
-
-    // Release [range_start, range_end): clear only entries this owner
-    // still holds (a later claimant's entries are left alone).
-    void ReleaseReverseMap(uint16_t owner, uint16_t range_start, uint16_t range_end)
-    {
-        for (uint16_t a = range_start; a != range_end; a++)
-        {
-            if (reverseMap_[a] == owner)
-                reverseMap_[a] = NO_BLOCK;
-        }
-    }
-
     bool ValidateDecodedBlock(uint16_t start_pc, int num_insns,
                               const DecodedInst* insns, uint16_t decode_end_pc,
                               uint16_t taken_mask = 0) const
@@ -572,7 +488,7 @@ private:
     // Walk a (possibly non-contiguous) block's contiguous address
     // ranges, calling fn(start, end) for each. Taken-direction traces
     // jump at every taken_mask bit; everything between two jumps is
-    // one range. Used for reverse-map and page-bitmap maintenance.
+    // one range.
     template <typename Fn>
     static void ForEachBlockRange(uint16_t start_pc, int num_insns,
                                   const DecodedInst* insns,
@@ -672,24 +588,10 @@ private:
                 if (matches)
                 {
                     old.generation = generation_;
-                    ForEachBlockRange(old.start_pc, old.num_insns, old.insns,
-                                      old.taken_mask,
-                                      [this, &old](uint16_t s, uint16_t e) {
-                                          ClaimReverseMap(old.start_pc, s, e);
-                                          MarkPageBits(s, e);
-                                      });
-                    RegisterTracePages(old);
+                    RegisterBlock(old);
                     return;
                 }
             }
-
-            // If replacing a valid block, clear its reverse map first.
-            if (old.generation == generation_)
-                ForEachBlockRange(old.start_pc, old.num_insns, old.insns,
-                                  old.taken_mask,
-                                  [this, &old](uint16_t s, uint16_t e) {
-                                      ReleaseReverseMap(old.start_pc, s, e);
-                                  });
 
             old.start_pc = rec_start_pc_;
             old.end_pc = decode_end_pc;
@@ -706,13 +608,7 @@ private:
             old.pure_thunk = 0;
             memcpy(old.insns, decoded, sizeof(decoded));
 
-            ForEachBlockRange(old.start_pc, old.num_insns, old.insns,
-                              old.taken_mask,
-                              [this, &old](uint16_t s, uint16_t e) {
-                                  ClaimReverseMap(old.start_pc, s, e);
-                                  MarkPageBits(s, e);
-                              });
-            RegisterTracePages(old);
+            RegisterBlock(old);
             stats_.blocks_recorded++;
         }
     }

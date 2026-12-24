@@ -241,12 +241,13 @@ regardless of layout, so CI stays green while it lands.
    invalidated cached code, restoring the write-then-execute split,
    (3) owner-aware reverse-map bookkeeping (a trace block's secondary
    ranges were claimed under the RANGE start, not the block start,
-   silently orphaning their invalidation). Residual known-theoretical
-   hole: a write invalidates only the mapped owner while an unmapped
-   overlapping block goes stale - closed in practice by (1)+(2) plus
-   bulk MMU invalidations; a per-page epoch scheme would close it
-   fully. Interrupt-latency lesson: guard loops need back-edge
-   deliverable-interrupt checks or polling code observes the latency
+   silently orphaning their invalidation). The hole this
+   left - a write invalidated only the mapped owner while an unmapped
+   overlapping block went stale - turned out to be real (GIMESCOR
+   V0.5 on a 6309: a wrong character where a BASIC program crossed a
+   page). Since 2026-12-24 every block is on its pages' lists, and a
+   write drops all the blocks that cover the byte. Interrupt-latency
+   lesson: guard loops need back-edge deliverable-interrupt checks or polling code observes the latency
    (DECB's keyboard debounce did). Cost of the hardening: ~2-5% vs
    the prior peak; benchmarks ~1985x DECB / ~4980x OS-9.
 

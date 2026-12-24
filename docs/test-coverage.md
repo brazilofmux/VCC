@@ -20,6 +20,7 @@ ourselves is worth more.
 | Part | | Checked by | Judge |
 |---|---|---|---|
 | 6809 and 6309 instructions | ◐ | everything that boots; JIT against interpreter (`VCC_VERIFY_PURE`, run by hand) | itself |
+| Code that rewrites its own next instruction | ◐ | `overlap`; not a compiled block that overwrites itself after it got hot | itself |
 | 6309-only instructions, native mode | ◐ | NitrOS-9/6309 in `smoke` | NitrOS-9 |
 | Interrupts, SYNC, CWAI | ● | `cwai`, `hsint`, `ct3`; `synctst` and `oneint` by hand | Craig's CT3 |
 | NMI | ● | `fdcnmi` | the 6809 manual |
