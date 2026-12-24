@@ -45,6 +45,7 @@ ourselves is worth more.
 | Row heights and row addressing | ● | `rowtest`, `modesplt` | a real CoCo 3 (Craig) |
 | When the start address and vertical scroll are taken | ● | `startadr` | real 1986 and 1987 chips (Luc Dion) |
 | Instruction cycle counts that were wrong | ● | `cycles` | two published tables, no hardware |
+| Undocumented 6809 opcodes | ◐ | `undoc`, `cycles` | published measurements of real chips; not `$18`'s cycles, unprefixed `$3E`, the halting opcodes, or the flags after an unprefixed store immediate |
 | GIME timer: every write and clock change, cycle by cycle | ● | `gimetimes` | 754 cases from real 1986 and 1987 chips (Luc Dion, GIME Twins); two samples unexplained |
 | Text blink follows the timer | ● | `blink` | Luc Dion's films, the 1986 die |
 | 50 Hz frames (`$FF98` bit 3), switched on and off inside a frame | ● | `fifty`, `gvpos`, `gimetiming` | real chips (Luc Dion, Daniel Spears); most switches inside a frame from the die only |

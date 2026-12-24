@@ -489,11 +489,6 @@ static void op_NOP() {
     CycleCounter += 2;
 }
 
-// --- Unimplemented/illegal opcode ---
-static void op_ILLEGAL() {
-    CycleCounter += 2;
-}
-
 // ============================================================
 // Page 1 handler table (256 entries)
 // Entries for Page2/Page3 prefixes and opcodes not yet extracted
@@ -501,6 +496,6 @@ static void op_ILLEGAL() {
 // ============================================================
 
 // Forward declare — these will be filled as handlers are added.
-// For now, unimplemented opcodes point to op_ILLEGAL.
+// The opcodes Motorola doesn't list go there too.
 // The table is populated at the bottom of this file after all handlers
 // are defined.

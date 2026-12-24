@@ -1,7 +1,8 @@
 * How many cycles instructions take. Each is repeated in a loop that counts
 * its turns from one field sync to the next at 1.79 MHz. EXEC 12288 is what a
 * 6809 has too, EXEC 12291 the rest in the 6309's emulation mode and EXEC 12294
-* all of them in its native mode. See tests/cycles.sh for what is wanted.
+* all of them in its native mode. EXEC 12297 is opcodes Motorola doesn't list,
+* on a 6809. See tests/cycles.sh for what is wanted.
 PRINT   equ     $BDCC           D in decimal
 CHROUT  equ     $A002
 WORDLO  equ     $01             the low byte of word, in its page
@@ -10,12 +11,16 @@ WORDLO  equ     $01             the low byte of word, in its page
         lbra    both
         lbra    only63
         lbra    native
+        lbra    only09
 
 both    clrb
         ldu     #tests
         bra     run
 only63  clrb
         ldu     #tests63
+        bra     run
+only09  clrb
+        ldu     #tests09
         bra     run
 native  ldb     #1
         ldu     #tests
@@ -277,6 +282,136 @@ t15     leax    1,x
         lbpl    t15
         rts
 
+* NEG < ($01)
+u0      leax    1,x
+        fcb     $01,$80
+        fcb     $01,$80
+        fcb     $01,$80
+        fcb     $01,$80
+        lda     $FF03
+        lbpl    u0
+        rts
+
+* DEC > ($7B)
+u1      leax    1,x
+        fcb     $7B,$3F,$80
+        fcb     $7B,$3F,$80
+        fcb     $7B,$3F,$80
+        fcb     $7B,$3F,$80
+        lda     $FF03
+        lbpl    u1
+        rts
+
+* NEG ,U ($62)
+u2      leax    1,x
+        fcb     $62,$C4
+        fcb     $62,$C4
+        fcb     $62,$C4
+        fcb     $62,$C4
+        lda     $FF03
+        lbpl    u2
+        rts
+
+* $1B
+u3      leax    1,x
+        fcb     $1B
+        fcb     $1B
+        fcb     $1B
+        fcb     $1B
+        lda     $FF03
+        lbpl    u3
+        rts
+
+* ANDCC ($38)
+u4      leax    1,x
+        fcb     $38,$FF
+        fcb     $38,$FF
+        fcb     $38,$FF
+        fcb     $38,$FF
+        lda     $FF03
+        lbpl    u4
+        rts
+
+* STA #
+u5      leax    1,x
+        fcb     $87,$00
+        fcb     $87,$00
+        fcb     $87,$00
+        fcb     $87,$00
+        lda     $FF03
+        lbpl    u5
+        rts
+
+* STX #
+u6      leax    1,x
+        fcb     $8F,$00,$00
+        fcb     $8F,$00,$00
+        fcb     $8F,$00,$00
+        fcb     $8F,$00,$00
+        lda     $FF03
+        lbpl    u6
+        rts
+
+* $10 INCA
+u7      leax    1,x
+        fcb     $10,$4C
+        fcb     $10,$4C
+        fcb     $10,$4C
+        fcb     $10,$4C
+        lda     $FF03
+        lbpl    u7
+        rts
+
+* $10 $11 INCA
+u8      leax    1,x
+        fcb     $10,$11,$4C
+        fcb     $10,$11,$4C
+        fcb     $10,$11,$4C
+        fcb     $10,$11,$4C
+        lda     $FF03
+        lbpl    u8
+        rts
+
+* $10 $20 LBRA
+u9      leax    1,x
+        fcb     $10,$20,$00,$00
+        fcb     $10,$20,$00,$00
+        fcb     $10,$20,$00,$00
+        fcb     $10,$20,$00,$00
+        lda     $FF03
+        lbpl    u9
+        rts
+
+* $10 ADDD #
+u10     leax    1,x
+        fcb     $10,$C3,$00,$01
+        fcb     $10,$C3,$00,$01
+        fcb     $10,$C3,$00,$01
+        fcb     $10,$C3,$00,$01
+        lda     $FF03
+        lbpl    u10
+        rts
+
+* $11 ADDD ,U
+u11     leax    1,x
+        fcb     $11,$E3,$C4
+        fcb     $11,$E3,$C4
+        fcb     $11,$E3,$C4
+        fcb     $11,$E3,$C4
+        lda     $FF03
+        lbpl    u11
+        rts
+
+* $11 STX #
+u12     leax    1,x
+        fcb     $11,$8F,$00,$00
+        fcb     $11,$8F,$00,$00
+        fcb     $11,$8F,$00,$00
+        fcb     $11,$8F,$00,$00
+        lda     $FF03
+        lbpl    u12
+        rts
+
 tests
         fdb     t0
         fdb     t1
@@ -296,6 +431,22 @@ tests63
         fdb     t13
         fdb     t14
         fdb     t15
+        fdb     0
+
+tests09
+        fdb     u0
+        fdb     u1
+        fdb     u2
+        fdb     u3
+        fdb     u4
+        fdb     u5
+        fdb     u6
+        fdb     u7
+        fdb     u8
+        fdb     u9
+        fdb     u10
+        fdb     u11
+        fdb     u12
         fdb     0
 
 mode    fcb     0
