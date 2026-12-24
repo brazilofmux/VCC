@@ -1,14 +1,19 @@
 * Reads of GIME registers that the chip does not drive. Bits the GIME leaves
 * alone come back as whatever the CPU last had on the bus: with ,X and 8 bit
-* offsets the opcode after the reading instruction, else the byte at $FFFF, $1B. $FF98 is not readable at all; $FFB0
+* offsets the opcode after the reading instruction, else the byte at $FFFF, $1B,
+* on a 1987 and 0 on a 1986. $FF98 is not readable at all; $FFB0
 * drives only its low six bits. Each read is followed by a different opcode,
 * runs 3000 times so that it is compiled, and counts its wrong answers.
-* Prints one line of eight counts, all 0 when right, after a G.
+* Prints one line of eight counts, all 0 when right, after a G, and what a load
+* of $FF80, where there is no register, gives: tests/gimeread.sh knows that.
 OUTCH   equ     $A002
 OUTNUM  equ     $BDCC
         org     $3000
 start   pshs    cc,dp
         orcc    #$50
+        lda     $FF80
+        sta     dead
+        sta     dead+1
         lda     $FFB0
         anda    #$3F
         sta     savep
@@ -27,7 +32,7 @@ loop    ldu     #counts
 * 0: unreadable, extended, next opcode NOP
         lda     $FF98
         nop
-        cmpa    #$1B
+        cmpa    >dead
         lbsr    tally
 * 1: unreadable, 8 bit offset, next opcode CMPB immediate ($C1)
         ldx     #$FF78
@@ -38,7 +43,7 @@ loop    ldu     #counts
 * 2: unreadable, direct page, next opcode TSTB
         lda     <$FF98
         tstb
-        cmpa    #$1B
+        cmpa    >dead
         lbsr    tally
 * 3: unreadable, indexed, next opcode NOP
         ldx     #$FF98
@@ -64,7 +69,7 @@ loop    ldu     #counts
 * 7: unreadable, both halves of a 16-bit read, next opcode NOP
         ldd     $FF98
         nop
-        cmpd    #$1B1B
+        cmpd    >dead
         lbsr    tally
         leay    -1,y
         lbne    loop
@@ -85,6 +90,9 @@ row     ldd     ,u++
         jsr     [OUTCH]
         dec     rows
         bne     row
+        clra
+        ldb     dead
+        jsr     OUTNUM
         lda     #13
         jsr     [OUTCH]
         rts
@@ -96,6 +104,7 @@ tally   beq     good
 good    leau    2,u
         rts
 savep   fcb     0
+dead    fdb     0
 rows    fcb     0
 counts  rmb     16
         end     start

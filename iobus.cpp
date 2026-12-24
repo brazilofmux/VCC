@@ -116,6 +116,22 @@ unsigned char port_read(unsigned short addr)
 			temp=sam_read(port);	// SAM controls IRQ Vectors at $FFF0 - $FFFF	
 		break;
 
+		case 0x80:					// not used, but the GIME answers
+		case 0x81:
+		case 0x82:
+		case 0x83:
+		case 0x84:
+		case 0x85:
+		case 0x86:
+		case 0x87:
+		case 0x88:
+		case 0x89:
+		case 0x8A:
+		case 0x8B:
+		case 0x8C:
+		case 0x8D:
+		case 0x8E:
+		case 0x8F:
 		case 0x90:					//TCC1014 G.I.M.E.
 		case 0x91:
 		case 0x92:

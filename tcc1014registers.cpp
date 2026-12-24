@@ -466,7 +466,10 @@ static unsigned char LastBusByte(unsigned char port)
 	const bool offset8 = indexed(code(-3)) && (code(-2) & 0x9F) == 0x88;
 	if (!extended && (noOffset || offset8))
 		return code(0);
-	return MemRead8(0xFFFF);
+	// The 1987 returns that. On a 1986 it has faded to 0, with nothing plugged in
+	// or a Multi-Pak; a cartridge straight in the slot can keep some bits of it
+	// (Luc Dion, $FF80).
+	return CoCoGime87() ? MemRead8(0xFFFF) : 0;
 }
 
 unsigned char GimeRead(unsigned char port)
