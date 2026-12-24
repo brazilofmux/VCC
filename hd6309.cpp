@@ -7527,7 +7527,7 @@ static unsigned short CalculateEA(unsigned char postbyte)
 		case 31: // extended indirect
 			ea = IMMADDRESS(PC_REG);
 			ea = MemRead16(ea);
-			Cycles(8);//CycleCounter += 8;
+			Cycles(NatEmuCycles54);//CycleCounter += NatEmuCycles54;
 			PC_REG += 2;
 			break;
 
