@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reads of GIME registers the chip does not drive give the next opcode, on
+# Reads of GIME registers the chip does not drive give what was on the bus, on
 # both CPUs and in every execution tier. See tests/guest/gimeread.asm.
 set -euo pipefail
 cd "$(dirname "$0")/.."

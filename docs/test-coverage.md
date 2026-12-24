@@ -36,7 +36,7 @@ ourselves is worth more.
 | Timer | ● | `gimetimer`, `gimestart`, `ct3` | Real 1986 and 1987 chips (Luc Dion), die, CT3 |
 | Memory mapping | ◐ | whatever boots; 512K only | NitrOS-9 |
 | Other memory sizes | — | | |
-| Reading registers the GIME does not drive | ◐ | `gimeread`, 2M only | Craig's #661, from MMU1 |
+| Reading registers the GIME does not drive | ◐ | `gimeread`, 2M only | Craig's MMU1 (his expected 512K output) and GIMESCOR; the 6309 not measured |
 | GIME-X, and the 1987 GIME timer | ◐ | `gimex` | upstream VCC, no hardware |
 | Text, 32, 40 and 80 columns | ◐ | `smoke` reads characters, not pixels | |
 | CoCo 2 graphics modes | ○ | PMODE 4 | |

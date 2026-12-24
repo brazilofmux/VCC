@@ -1,6 +1,6 @@
 * Reads of GIME registers that the chip does not drive. Bits the GIME leaves
-* alone come back as whatever the CPU last had on the bus, which is the
-* opcode after the reading instruction. $FF98 is not readable at all; $FFB0
+* alone come back as whatever the CPU last had on the bus: with ,X and 8 bit
+* offsets the opcode after the reading instruction, else the byte at $FFFF, $1B. $FF98 is not readable at all; $FFB0
 * drives only its low six bits. Each read is followed by a different opcode,
 * runs 3000 times so that it is compiled, and counts its wrong answers.
 * Prints one line of eight counts, all 0 when right, after a G.
@@ -24,20 +24,21 @@ clr     clr     ,x+
         setdp   $FF
         ldy     #3000
 loop    ldu     #counts
-* 0: unreadable, extended, next opcode NOP ($12)
+* 0: unreadable, extended, next opcode NOP
         lda     $FF98
         nop
-        cmpa    #$12
+        cmpa    #$1B
         lbsr    tally
-* 1: unreadable, extended, next opcode CMPB immediate ($C1)
-        lda     $FF98
+* 1: unreadable, 8 bit offset, next opcode CMPB immediate ($C1)
+        ldx     #$FF78
+        lda     <$20,x
         cmpb    #0
         cmpa    #$C1
         lbsr    tally
-* 2: unreadable, direct page, next opcode TSTB ($5D)
+* 2: unreadable, direct page, next opcode TSTB
         lda     <$FF98
         tstb
-        cmpa    #$5D
+        cmpa    #$1B
         lbsr    tally
 * 3: unreadable, indexed, next opcode NOP
         ldx     #$FF98
@@ -45,16 +46,15 @@ loop    ldu     #counts
         nop
         cmpa    #$12
         lbsr    tally
-* 4: palette, extended, next opcode CMPB immediate ($C1); its top two bits
-*    must differ from those of LDA ($B6), which starts this block
+* 4: palette, extended, next opcode CMPB immediate
         lda     $FFB0
         cmpb    #0
-        cmpa    #$C5
+        cmpa    #$05
         lbsr    tally
 * 5: palette, direct page, next opcode TSTB
         lda     <$FFB0
         tstb
-        cmpa    #$45
+        cmpa    #$05
         lbsr    tally
 * 6: palette, B, indexed, next opcode CMPB immediate ($C1)
         ldx     #$FFB0
@@ -64,7 +64,7 @@ loop    ldu     #counts
 * 7: unreadable, both halves of a 16-bit read, next opcode NOP
         ldd     $FF98
         nop
-        cmpd    #$1212
+        cmpd    #$1B1B
         lbsr    tally
         leay    -1,y
         lbne    loop
