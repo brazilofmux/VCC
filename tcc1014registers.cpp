@@ -98,9 +98,11 @@ int GimeHsyncIrqClock()
 	return GimeTiming::RightEdge(WidePicture());
 }
 
-int GimeLeftBorderEnd()
+// Where on the next line the level behind it ends: it lasts as long as there is no
+// picture (die), 50 counts or 34.
+int GimeHsyncIrqEnd()
 {
-	return GimeTiming::LeftBorderEnd(WidePicture());
+	return GimeHsyncIrqClock() - (WidePicture() ? 640 : 512);
 }
 
 int GimeFieldSyncClock()
@@ -231,7 +233,7 @@ uint32_t CpuToRealAddress(uint16_t address)
 // Scanline-burst observer (coco3.cpp).
 extern void CoCoPictureObserve();
 extern void CoCoLineObserveAndCut();
-extern void CoCoLineObserve(bool clears = false);
+extern void CoCoLineObserve(int piaPort = -1);
 // GIME horizontal interrupt enables may have changed (coco3.cpp).
 extern void CoCoGimeHsyncArm();
 // Is the raster in the border the GIME interrupts for (coco3.cpp)?

@@ -875,7 +875,7 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case CLR_D: //F
-		MemWrite8(0,(dp.Reg |MemFetch8(pc.Reg++)));
+		ClearByte(dp.Reg |MemFetch8(pc.Reg++));
 		cc[Z]=true;
 		cc[N]=false;
 		cc[V] = false;
@@ -1755,7 +1755,7 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case CLR_X: //6F
-		MemWrite8(0,CalculateEA(MemFetch8(pc.Reg++)));
+		ClearByte(CalculateEA(MemFetch8(pc.Reg++)));
 		cc[C]= false;
 		cc[N]= false;
 		cc[V]= false;
@@ -1892,7 +1892,7 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	case CLR_E: //7F
-		MemWrite8(0,MemFetch16(pc.Reg));
+		ClearByte(MemFetch16(pc.Reg));
 		cc[C]= false;
 		cc[N]= false;
 		cc[V]= false;

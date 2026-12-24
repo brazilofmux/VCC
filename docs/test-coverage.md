@@ -26,6 +26,7 @@ ourselves is worth more.
 | Illegal opcode and divide traps | — | | |
 | Double speed | ● | `speedchg`, `turbo` (GIME-X); NitrOS-9 runs in it | cycle counts from the 6809 manual |
 | Reads of `$FF02` that lose an interrupt | ◐ | `flagread` | Luc Dion's GIMESCOR, from a real CoCo 3; the 6309 not measured |
+| Horizontal border flag through a line, `$FF02`'s mirrors, `CLR $FF02` | ◐ | `hbflag` | Luc Dion's GIMESCOR, from real CoCo 3s, at 1.79 MHz; `CLR` on the 6309 not measured |
 
 ## GIME, SAM and PIAs
 

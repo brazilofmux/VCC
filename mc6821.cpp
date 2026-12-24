@@ -141,12 +141,12 @@ uint8_t DacLastValue{}, DacCurrValue{};
 // Scanline-burst observer (coco3.cpp): any PIA0 access materializes the
 // hsync edges owed so far, so flag-polling loops see exact timing even
 // inside a multi-line CPU burst.
-extern void CoCoLineObserve(bool clears = false);
+extern void CoCoLineObserve(int piaPort = -1);
 extern void CoCoLineObserveAndCut();
 
 unsigned char pia0_read(unsigned char port)
 {
-	CoCoLineObserve(port == 2);
+	CoCoLineObserve(port);
 
 	unsigned char dda,ddb;
 	dda=(rega[1] & 4);

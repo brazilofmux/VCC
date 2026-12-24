@@ -4,10 +4,10 @@
 #  1. enabling the vertical interrupt in the vertical border latches it at
 #     once. A pass is 29 cycles and a line 57: 192 picture lines are 377
 #     passes, the other 71 are 139 or 140. One more or less at each end.
-#  2. so does the horizontal interrupt, from the right edge of the picture
-#     to 8 clocks before the left edge:
-#        32 columns: (912 - 759 + 239) / 912 of 4000 = 1719
-#        40 columns: (912 - 825 + 177) / 912 of 4000 = 1158
+#  2. so does the horizontal interrupt, for as long as there is no picture:
+#        32 columns: (912 - 512) / 912 of 4000 = 1754 (55 of 114 cycles with
+#        the 5 below: Luc Dion's GIMESCOR, see tests/hbflag.sh)
+#        40 columns: (912 - 640) / 912 of 4000 = 1193
 #     The interrupt itself can also come in the 5 cycles before the program
 #     looks, which adds 351 at most. The emulator adds less: it delivers an
 #     interrupt between instructions, not in the middle of one.
@@ -41,7 +41,7 @@ INI
         env "$tier" VCC_INI="$w/run.ini" VCC_SHOT_FILE="$w/$3.bmp" VCC_SHOT_TEXT="$w/$3.txt" \
             "$BIN" "$HOME/roms/coco3.rom" 2400 "$1"$'LOADM"BORDER"\n~~~~~~~~~~EXEC'"$2"$'\n' >/dev/null 2>&1
     }
-    for cols in 32:1719 40:1158; do
+    for cols in 32:1754 40:1193; do
         setup=""; [ "${cols%:*}" = 32 ] || setup=$'WIDTH40\n~~~~'
         run "$setup" 12288 "count${cols%:*}"
         set -- $(sed -n 's/^ *V *\([0-9]*\) *\([0-9]*\).*/\1 \2/p; s/^ *H *\([0-9]*\).*/\1/p' "$w/count${cols%:*}.txt") x x x

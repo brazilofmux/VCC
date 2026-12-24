@@ -27,10 +27,19 @@ This file is part of VCC (Virtual Color Computer).
 #include "gimex.h"
 #include <vcc/util/logger.h>
 #include "config.h"
+
+// The GIME selects the PIAs for all of $FF00-$FF0F and $FF20-$FF2F (die), so each
+// shows four times. Reads of $FF06, $FF0A and $FF1E do so on real chips (Luc
+// Dion's GIMESCOR).
+static unsigned char PiaPort(unsigned char port)
+{
+	return (port & 0xD0) ? port : port & 0x23;
+}
+
 unsigned char port_read(unsigned short addr)
 {
 	unsigned char port=0,temp=0;
-	port = (addr & 0xFF);
+	port = PiaPort(addr & 0xFF);
 
 	if (GimeXOwnsPort(port))
 		return GimeXRead(port);
@@ -167,7 +176,7 @@ unsigned char port_read(unsigned short addr)
 void port_write(unsigned char data,unsigned short addr)
 {
 	unsigned char port=0;
-	port = (addr & 0xFF);
+	port = PiaPort(addr & 0xFF);
 
 	if (GimeXOwnsPort(port))
 	{

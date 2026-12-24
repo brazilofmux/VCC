@@ -29,7 +29,7 @@ void GimeAssertVertInterupt();
 void GimeAssertTimerInterupt();
 bool GimeHsyncIrqArmed();
 int GimeHsyncIrqClock();
-int GimeLeftBorderEnd();
+int GimeHsyncIrqEnd();
 bool GimeVsyncIrqArmed();
 int GimeFieldSyncClock();
 unsigned int GimeStartAddress();

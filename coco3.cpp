@@ -416,24 +416,35 @@ static double FlagClearClocks()
 	return longer ? GimeTiming::FlagClearedClocks : GimeTiming::FlagSeenClocks;
 }
 
-// Bring the sync state up to date before a guest access to it, `clears` for a
-// read that clears the field sync flag.
-void CoCoLineObserve(bool clears)
+// Bring the sync state up to date before a guest access to it. `piaPort` is 0 to
+// 3 for a read of that PIA register: $FF00 clears the horizontal sync flag, $FF02
+// the one of field sync.
+void CoCoLineObserve(int piaPort)
 {
 	CoCoTimerObserve();
+	double hsync = AccessNanos();
 	if (gInCpuSlice)
 	{
 		// The access is the last cycle of a load, see AccessNanos.
 		const double end = AccessNanos() + 1 / CyclesPerNano;
 		gEdgeInSlice = eventHeap.GetEvent(evtFieldSync).deadline;
-		eventHeap.FireIfDue(evtFieldSync, end - (clears ? FlagClearClocks() : GimeTiming::FlagSeenClocks) * NanosPerClock);
+		eventHeap.FireIfDue(evtFieldSync, end - (piaPort == 2 ? FlagClearClocks() : GimeTiming::FlagSeenClocks) * NanosPerClock);
 		gEdgeInSlice = -1;
 		eventHeap.FireIfDue(evtGimeVsync, AccessNanos());
+		eventHeap.FireIfDue(evtGimeHsync, AccessNanos());
+		if (piaPort >= 0)
+			hsync = end - (piaPort == 0 ? FlagClearClocks() : GimeTiming::FlagSeenClocks) * NanosPerClock;
 	}
-	if (!gBurst.active || gBurst.eventArmed)
+	if (!gBurst.active)
 		return;
+	if (gBurst.eventArmed)
+	{
+		if (gInCpuSlice && piaPort >= 0)
+			eventHeap.FireIfDue(evtBurstLine, hsync + 0.001 / CyclesPerNano);
+		return;
+	}
 	// The margin is for an access on the very start of an edge, which has come.
-	const double now = gBurst.nanosDone + AccessNanos() + 0.001 / CyclesPerNano;
+	const double now = gBurst.nanosDone + hsync + 0.001 / CyclesPerNano;
 	if (EdgeNanos(gBurst.edgesFired) <= now)
 	{
 		const int line = (int)(now / NanosPerLine);
@@ -463,7 +474,7 @@ void CoCoLineObserveAndCut()
 	CoCoTimerObserve();
 	if (!gBurst.active)
 		return;
-	CoCoLineObserve(false);
+	CoCoLineObserve(-1);
 	CPUCutSlice();
 }
 
@@ -706,12 +717,11 @@ bool CoCoInVertBorder()
 	return border;
 }
 
-// The horizontal border lasts from the right edge of the picture to just
-// before the left edge on the next line.
+// The level behind the horizontal border interrupt.
 bool CoCoInHorzBorder()
 {
 	const double now = fmod(CoCoRasterClock(), 912);
-	return now >= GimeHsyncIrqClock() || now < GimeLeftBorderEnd();
+	return now >= GimeHsyncIrqClock() || now < GimeHsyncIrqEnd();
 }
 
 void UpdateAudio()
@@ -1057,7 +1067,9 @@ void HSYNC(unsigned char level)
 		// The GIME horizontal interrupt is not here, see OnGimeHsync.
 		// On the 1987 it falls too close to the CPU's next cycle to be seen in
 		// it, once through the PIA: a cycle later than on the 1986 (CT3 1.4).
-		gSeenLate = sGime87 ? 1 : 0;
+		// At 1.79 MHz it falls just before a cycle and is seen in it, a cycle
+		// sooner than at 0.89 (Luc Dion's GIMESCOR, both chips; CT3 at 0.89).
+		gSeenLate = (sGime87 ? 1 : 0) - (OverClock > 1 ? 1 : 0);
 		irq_hs(0);
 		gSeenLate = 0;
 	}

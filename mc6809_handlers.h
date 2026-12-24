@@ -438,20 +438,26 @@ static void op_TSTB() {
 }
 
 // --- CLR: clear byte ---
+// CLR reads the byte first, which only matters to a device.
+static void ClearByte(unsigned short address) {
+    if (address >= 0xFF00)
+        MemRead8(address);
+    MemWrite8(0, address);
+}
 static void op_CLR_D() {
-    MemWrite8(0, EA_DIRECT());
+    ClearByte(EA_DIRECT());
     cc[Z] = true; cc[N] = false; cc[V] = false; cc[C] = false;
     CycleCounter += 6;
 }
 static void op_CLR_X() {
     temp16 = EA_INDEXED();
-    MemWrite8(0, temp16);
+    ClearByte(temp16);
     cc[Z] = true; cc[N] = false; cc[V] = false; cc[C] = false;
     CycleCounter += 6;
 }
 static void op_CLR_E() {
     temp16 = EA_EXTENDED();
-    MemWrite8(0, temp16);
+    ClearByte(temp16);
     cc[Z] = true; cc[N] = false; cc[V] = false; cc[C] = false;
     CycleCounter += 7;
 }
