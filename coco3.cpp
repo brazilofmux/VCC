@@ -406,10 +406,13 @@ double CoCoCycleClocks()
 void CoCoTimerObserve();
 
 // Clocks before the end of a read that clears the field sync flag, within which
-// the flag is set too late for it. Only the 6809 has been measured.
-static int FlagClearClocks()
+// the flag is set too late for it. Only the 6809 has been measured. The 6309
+// clears what came before the cycle of the read, as it did before that.
+static double FlagClearClocks()
 {
-	const bool longer = EmuState.CpuType != 1 && (OverClock > 1 || MC6809ReadsBeforeLastCycle());
+	if (EmuState.CpuType == 1)
+		return CoCoCycleClocks();
+	const bool longer = OverClock > 1 || MC6809ReadsBeforeLastCycle();
 	return longer ? GimeTiming::FlagClearedClocks : GimeTiming::FlagSeenClocks;
 }
 
