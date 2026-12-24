@@ -7,6 +7,10 @@
 #  3. text to one-line graphics and back, in the middle of a row
 #  4. the vertical scroll register changed part way down: no effect until
 #     the next frame
+# In screen 3 the switches in the middle of a line have come 8 dots sooner since
+# 2026-12-24, on four rows of the picture: the CPU sees horizontal sync a cycle
+# sooner at 1.79 MHz (GIMESCOR, tests/hbflag.sh). Craig's check did not cover
+# where in the line they are, so that is not confirmed on real hardware.
 # The check is a hash of the whole picture, so any change to these screens
 # fails; one that is meant needs a new reading from real hardware.
 set -euo pipefail
@@ -15,7 +19,7 @@ tools/coco-run tests/guest/rowtest.asm >/dev/null 2>&1
 W="${TMPDIR:-/tmp}/coco-run/rowtest"
 want=(9eafd90f7c6e856b3243bade9f393523707658928227413e3d24046ab0c7dd52
       00aeb580cce9ccd0ca7df0011c9542ed1999e6585b3847f8fe8adc29bc1e2b81
-      40f3c8a00ed896dac9636c88f9be633aa13323cea6d47253302c55bdd729a5d0
+      4013efd0b0efd7bc7e9f9a48b958d139d334d14b36586e736c34293f9c7b6016
       2c4afad2f6a1322d7daa726aae7270ba2d10ee8838166feecc697da2d5736c7f)
 for run in "0 X=1" "0 VCC_NO_BURST=1" "1 X=1" "1 VCC_NO_JIT=1" "1 VCC_NO_BURST=1"; do
     read -r cpu tier <<< "$run"
