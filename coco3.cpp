@@ -21,6 +21,7 @@ This file is part of VCC (Virtual Color Computer).
 #include <math.h>
 #include <atomic>
 #include <algorithm>
+#include <climits>
 #include "defines.h"
 #include "BuildConfig.h"
 #include "tcc1014graphics.h"
@@ -198,6 +199,14 @@ static struct
 	bool   eventArmed = false; // heap event took over the edges
 } gBurst;
 static int gFrameLines = 0;		// lines run since the frame began
+static int gFrameLinesLast = GimeTiming::FrameLines(false);	// lines in the last whole frame
+
+// Frames a second, as the last one went: 59.69, or 50.00 when the program has
+// switched the GIME to 50 Hz.
+double CoCoFrameRate()
+{
+	return GIMECLOCK / (CLOCKSPERLINE * gFrameLinesLast);
+}
 static int evtBurstLine = -1;
 
 static int CPULiveCycles()
@@ -499,6 +508,8 @@ void CoCoStartAddressObserve()
 }
 static bool gGimeVsyncAimed = false;
 
+static bool Hz50() { return (gGimeGpu.CC3Vmode & 8) != 0; }
+
 static void OnFieldSync()
 {
 	gFieldSyncLow = !gFieldSyncLow;
@@ -506,7 +517,7 @@ static void OnFieldSync()
 	if (sGime87 && !gFieldSyncLow)
 		gStartAddress = GimeStartAddress();
 	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? GimeTiming::FieldSyncLines * NanosPerLine :
-		(LINESPERSCREEN - GimeTiming::FieldSyncLines) * NanosPerLine +
+		(GimeTiming::FrameLines(Hz50()) - GimeTiming::FieldSyncLines) * NanosPerLine +
 		GimeTiming::EarliestFieldSync * NanosPerClock - gFieldSyncNanos);
 }
 
@@ -531,7 +542,7 @@ static int gGimeVsyncLine = -1;	// where the vertical interrupt is expected
 // First and last line of the picture, as the height is set now.
 static GimeTiming::PictureLines PictureSetting()
 {
-	return GimeTiming::PictureFor(gGimeGpu.VresIndex, false, GimeXEnabled());
+	return GimeTiming::PictureFor(gGimeGpu.VresIndex, Hz50(), GimeXEnabled());
 }
 
 // Keep the waiting vertical interrupt on the line the picture will end on, as
@@ -563,13 +574,29 @@ static void AimFieldSync()
 	ExpectGimeVsync(0);
 }
 
+// A line begins, or the next frame does in its place. If it is a line, keep
+// the waiting field sync off it: it may have been put there before the
+// program switched to 50 Hz.
+static bool FrameGoesOn(int line)
+{
+	if (line < GimeTiming::FrameLines(false))
+		return true;
+	if (GimeTiming::FrameEnds(line, Hz50()))
+		return false;
+	int next = line + 1;
+	while (!GimeTiming::FrameEnds(next, Hz50()))
+		++next;
+	ScheduleAt(evtFieldSync, (next - line) * NanosPerLine + GimeTiming::EarliestFieldSync * NanosPerClock);
+	return true;
+}
+
 static void AimGimeVsync()
 {
 	gGimeVsyncAimed = true;
 	ScheduleAt(evtGimeVsync, GimeFieldSyncClock() * NanosPerClock);
 }
 
-// A visible line begins: see whether the picture starts or ends on it.
+// A line begins: see whether the picture starts or ends on it.
 static GimeTiming::GimeFrame::Edge BeginFrameLine(int line)
 {
 	const auto edge = gFrame.BeginLine(line, PictureSetting());
@@ -715,6 +742,20 @@ static void RunHiddenLines(SystemState* st, int count, bool begin = false)
 			gGimeGpu.NextPictureLine();
 }
 
+// Run lines that are not drawn, up to `end` or the end of the frame. Returns
+// the line it got to.
+static int RunHiddenLinesTo(SystemState* st, int line, int end)
+{
+	while (line < end && FrameGoesOn(line))
+	{
+		const bool begin = BeginFrameLine(line) == GimeTiming::GimeFrame::Edge::First;
+		const int count = (std::min)(GimeTiming::NextEdgeLine(line), end) - line;
+		RunHiddenLines(st, count, begin);
+		line += count;
+	}
+	return line;
+}
+
 // Run one line and draw it. PictureRow is the row of the window the picture
 // began on, or none for the border; begin says that it does on this line.
 static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), int pictureRow = -1, bool begin = false)
@@ -797,15 +838,15 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	RunHiddenLines(RFState, 7);
 
 	// Top Border actually begins here, but is offscreen
-	int offScreen = gGimeGpu.TopOffScreen;
-	const int firstVisible = 7 + offScreen;
+	const int firstVisible = 7 + gGimeGpu.TopOffScreen;
+	int line = 7;
 #if USE_GIME_LINELOG
 	// Log the last line before the visible ones too: a block can run past
 	// its end, and those writes belong to the first line drawn.
-	if (!(FrameCounter % RFState->FrameSkip) && offScreen > 0)
+	if (!(FrameCounter % RFState->FrameSkip))
 	{
-		RunHiddenLines(RFState, offScreen - 1);
-		offScreen = 0;
+		RunHiddenLinesTo(RFState, line, firstVisible - 1);
+		line = firstVisible;
 		gGimeGpu.BeginLineLog();
 		HLINE();
 		gGimeGpu.LatchHoffset();
@@ -814,7 +855,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 		gGimeGpu.NextLineLog();
 	}
 #endif
-	RunHiddenLines(RFState, offScreen);
+	RunHiddenLinesTo(RFState, line, firstVisible);
 
 	if (!(FrameCounter % RFState->FrameSkip))
 	{
@@ -841,7 +882,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	bool below = false;		// it has ended
 	int row = 0;			// lines since the picture or border began
 	RFState->Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenTopBorder, 0);
-	for (int line = firstVisible; line < visibleEnd; )
+	for (line = firstVisible; line < visibleEnd && FrameGoesOn(line); )
 	{
 		const auto edge = BeginFrameLine(line);
 		const bool begin = edge == GimeTiming::GimeFrame::Edge::First;
@@ -894,7 +935,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	}
 
 	// Bottom Border continues but is offscreen
-	RunHiddenLines(RFState, LINESPERSCREEN - visibleEnd);
+	gFrameLinesLast = RunHiddenLinesTo(RFState, line, INT_MAX);
 
 	switch (SoundOutputMode)
 	{

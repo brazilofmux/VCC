@@ -133,6 +133,7 @@ int main(int argc, char** argv)
 	// time). Cheap wedge/divergence diagnostic for either core.
 	const bool log_pc = std::getenv("VCC_LOG_PC") != nullptr;
 
+	double emulated = 0;
 	const auto start = std::chrono::steady_clock::now();
 	for (int i = 0; i < frames; ++i)
 	{
@@ -146,6 +147,7 @@ int main(int argc, char** argv)
 			HeadlessTypeText(type_text);
 		HeadlessKeyboardTick();
 		{ LARGE_INTEGER now; RenderFrame(&EmuState, now); }
+		emulated += 1 / CoCoFrameRate();
 		if (log_pc && (i % 60) == 0 && CPUGetState)
 		{
 			const auto st = CPUGetState();
@@ -159,7 +161,6 @@ int main(int argc, char** argv)
 	const auto end = std::chrono::steady_clock::now();
 
 	const double wall = std::chrono::duration<double>(end - start).count();
-	const double emulated = frames / FRAMERATE;
 	const double ratio = (wall > 0.0) ? emulated / wall : 0.0;
 
 	std::printf("rendered %d frames (%.1fs emulated) in %.3fs wall: %.1fx realtime\n",

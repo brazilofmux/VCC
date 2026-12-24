@@ -10539,10 +10539,11 @@ void GimeGpu::InvalidateBoarder()
 void GimeGpu::SetLinesperScreen(unsigned char Lines)
 {
 	Lines = (Lines & 3);
-	TopOffScreen = TopOffScreenTable[Lines];
+	const bool hz50 = (CC3Vmode & 8) != 0;
+	TopOffScreen = TopOffScreenTable[Lines] + GimeTiming::ExtraTopLines(hz50);
 	// Setting 2 has no picture lines of its own: keep a window for 225.
 	const GimeTiming::PictureLines picture =
-		GimeTiming::PictureFor(Lines == 2 && !GimeXEnabled() ? 3 : Lines, false, GimeXEnabled());
+		GimeTiming::PictureFor(Lines == 2 && (hz50 || !GimeXEnabled()) ? 3 : Lines, hz50, GimeXEnabled());
 	LinesperScreen = picture.end - picture.first;
 	TopBoarder = picture.first - 7 - TopOffScreen;
 #if USE_NEWTIMING

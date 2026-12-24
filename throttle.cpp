@@ -22,6 +22,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "audio.h"
 #include "defines.h"
 #include "Vcc.h"
+#include "coco3.h"
 
 static _LARGE_INTEGER StartTime,EndTime,OneFrame,CurrentTime,SleepRes,TargetTime,OneMs;
 static _LARGE_INTEGER MasterClock,Now;
@@ -45,6 +46,7 @@ void StartRender()
 void EndRender(unsigned char Skip)
 {
 	FrameSkip=Skip;
+	OneFrame.QuadPart = (LONGLONG)(MasterClock.QuadPart / CoCoFrameRate());
 	TargetTime.QuadPart=( StartTime.QuadPart+(OneFrame.QuadPart*FrameSkip));
 	return;
 }

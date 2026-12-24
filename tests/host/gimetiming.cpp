@@ -66,10 +66,16 @@ int main()
 		Check(FrameLines(hz50) == n, "lines in a frame", hz50, lpf, FrameLines(hz50), n);
 		Check(setting.first == first, "first line", hz50, lpf, setting.first, first);
 		Check(setting.end == end, "end line", hz50, lpf, setting.end, end);
-		if (!hz50 && first >= 0)
+		if (first >= 0 && end < FrameLines(false))
 			Check(NextEdgeLine(first - 1) == first && NextEdgeLine(end - 1) == end,
 				"edge lines", hz50, lpf, NextEdgeLine(first - 1), first);
 	}
+	// Where a frame ends once it is past the end of a 60 Hz one, with the 50
+	// Hz bit of the moment.
+	for (int hz50 = 0; hz50 < 2; ++hz50)
+		for (int line = FrameLines(false); line < 330; ++line)
+			Check(FrameEnds(line, hz50) == Decode(line - 2, hz50, 0).last, "end of the frame", hz50, 0, line, line);
+
 	// Height settings changed inside the frame, 60 Hz: what Luc Dion measured
 	// on a 1986 and a 1987 (gime-measurements, section 13), in lines from
 	// field sync. -1 = never.

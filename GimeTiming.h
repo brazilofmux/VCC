@@ -94,6 +94,19 @@ constexpr int TimerWriteDelay = 1 * CountClocks;
 constexpr int FieldSyncLines = 4;		// field sync is low this long
 constexpr int FrameLines(bool hz50) { return hz50 ? 314 : 263; }
 
+// Is this line, counted on past the shortest frame, the first of the next one?
+// The gate that ends a frame looks only at the bits set in the last count
+// (die). So with 50 Hz switched off below the last line of a 60 Hz frame, the
+// frame ends at the next count that has them.
+constexpr bool FrameEnds(int line, bool hz50)
+{
+	const int last = FrameLines(hz50) - 2, count = line - 2;
+	return line >= FrameLines(false) && (count & last) == last;
+}
+
+// A frame of 50 Hz has 27 more lines above the picture (Daniel Spears, GVPOS).
+constexpr int ExtraTopLines(bool hz50) { return hz50 ? 27 : 0; }
+
 struct PictureLines
 {
 	int first;		// first line of the picture
@@ -113,14 +126,14 @@ constexpr PictureLines PictureFor(int height, bool hz50, bool gimeX)
 	return hz50 ? at50[height] : at60[height];
 }
 
-// The next line that some height setting starts or ends the picture on, at
-// 60 Hz. Between them nothing can change, whatever is written.
+// The next line that some setting starts or ends the picture on, or could end
+// the frame on. Between them nothing can change, whatever is written.
 constexpr int NextEdgeLine(int line)
 {
-	for (int edge : { 26, 34, 41, 43, 235, 240, 244, 251 })
+	for (int edge : { 26, 34, 41, 43, 53, 66, 70, 235, 240, 244, 251, 262, FrameLines(false) })
 		if (edge > line)
 			return edge;
-	return FrameLines(false);
+	return line + 1;
 }
 
 // The screen's start address is taken on the first line of the picture, where

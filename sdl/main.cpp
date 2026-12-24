@@ -418,8 +418,8 @@ int main(int argc, char** argv)
 		SetAudioRate(kAudioRate);
 
 	using clock = std::chrono::steady_clock;
-	constexpr auto kFramePeriod = std::chrono::nanoseconds((long long)(NANOSECOND / FRAMERATE));
-	auto deadline = clock::now() + kFramePeriod;
+	auto frame_period = [] { return std::chrono::nanoseconds((long long)(NANOSECOND / CoCoFrameRate())); };
+	auto deadline = clock::now() + frame_period();
 
 	bool running = true;
 	bool turbo = false;
@@ -514,7 +514,7 @@ int main(int argc, char** argv)
 					turbo = !turbo;
 					if (turbo)
 						ResetAudio();
-					deadline = clock::now() + kFramePeriod;
+					deadline = clock::now() + frame_period();
 					break;
 				}
 				if (ev.key.keysym.scancode == SDL_SCANCODE_LSHIFT ||
@@ -629,9 +629,9 @@ int main(int argc, char** argv)
 		{
 			if (now < deadline)
 				std::this_thread::sleep_until(deadline);
-			deadline += kFramePeriod;
+			deadline += frame_period();
 			if (clock::now() > deadline + std::chrono::milliseconds(100))
-				deadline = clock::now() + kFramePeriod;   // resync after stalls
+				deadline = clock::now() + frame_period();   // resync after stalls
 		}
 	}
 

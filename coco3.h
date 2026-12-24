@@ -31,6 +31,7 @@ struct DisplayDetails
 
 #if !USE_NEWTIMING
 void SetClockSpeed(unsigned int Cycles);
+double CoCoFrameRate();	// frames a second, as the last one went
 void CoCoClockSpeedWritten();
 void CoCoStartAddressObserve();
 #endif

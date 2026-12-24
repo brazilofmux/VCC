@@ -45,6 +45,7 @@ ourselves is worth more.
 | Row heights and row addressing | ● | `rowtest`, `modesplt` | a real CoCo 3 (Craig) |
 | When the start address and vertical scroll are taken | ● | `startadr` | real 1986 and 1987 chips (Luc Dion) |
 | Instruction cycle counts that were wrong | ● | `cycles` | two published tables, no hardware |
+| 50 Hz frames (`$FF98` bit 3), switched on and off inside a frame | ● | `fifty`, `gvpos`, `gimetiming` | real chips (Luc Dion, Daniel Spears); most switches inside a frame from the die only |
 | How soon the CPU sees an interrupt | ● | `fscount`, `ct3`, `hoffset`, `hsint` | real 1986 (CT3) and 1987 chips |
 | Sync and border positions on the 1987 GIME, 60 Hz | ● | `gvpos`, `ct3` with REV=1 | a real 1987 chip (Daniel Spears; Craig Allsop ran CT3 on one: sets 1 and 3 hold still, 2 flickers) |
 | When the horizontal offset is taken | ● | `hoffset` | a real 1987 chip (Daniel Spears) |
