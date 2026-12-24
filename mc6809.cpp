@@ -3302,6 +3302,16 @@ static void UndocumentedPrefixed(bool page3)
 	{
 	case Page2:
 	case Page3:
+		// A program can run into memory full of prefixes, so this doesn't call
+		// itself for each.
+		while (true)
+		{
+			const unsigned char next = MemFetch8(pc.Reg);
+			if (next != Page2 && next != Page3)
+				break;
+			pc.Reg++;
+			CycleCounter+=1;
+		}
 		if (page3)
 			P3_Opcode();
 		else
