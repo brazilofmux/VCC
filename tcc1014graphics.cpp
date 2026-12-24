@@ -10461,6 +10461,7 @@ void GimeGpu::SetGimeVres(unsigned char vres)
 
 extern double CoCoRasterClock();
 extern double CoCoCycleClocks();
+extern bool CoCoGime87();
 
 void GimeGpu::SetGimeHorzOffset(unsigned char data)
 {
@@ -10698,8 +10699,9 @@ void GimeGpu::BeginLineLog()
 //
 void GimeGpu::LatchHoffset()
 {
+	const int lead = CoCoGime87() ? GimeTiming::HoffsetLead87 : GimeTiming::HoffsetLead;
 	auto next = mHoffsets.begin();
-	while (next != mHoffsets.end() && next->first < mLeftEdge - GimeTiming::HoffsetLead)
+	while (next != mHoffsets.end() && next->first < mLeftEdge - lead)
 		Hoffset = (next++)->second;
 	mHoffsets.erase(mHoffsets.begin(), next);
 }

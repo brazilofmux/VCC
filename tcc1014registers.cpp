@@ -88,8 +88,13 @@ static bool WidePicture()
 }
 
 // The GIME horizontal interrupt is at the right edge of the picture.
+// The 1987 GIME (coco3.cpp)?
+extern bool CoCoGime87();
+
 int GimeHsyncIrqClock()
 {
+	if (CoCoGime87())
+		return GimeTiming::HborderClock87((GimeRegisters[0x99] >> 2) & 7, WidePicture(), (GimeRegisters[0x98] & 0x80) != 0 && !(GimeRegisters[0x90] & 0x80));
 	return GimeTiming::RightEdge(WidePicture());
 }
 
@@ -100,6 +105,8 @@ int GimeLeftBorderEnd()
 
 int GimeFieldSyncClock()
 {
+	if (CoCoGime87())
+		return GimeTiming::FieldSyncClock87;
 	const int hres = (GimeRegisters[0x99] >> 2) & (WidePicture() ? 7 : 6);
 	return GimeTiming::FieldSyncClock(hres, (GimeRegisters[0x98] & 0x80) != 0);
 }
@@ -223,6 +230,7 @@ uint32_t CpuToRealAddress(uint16_t address)
 
 // Scanline-burst observer (coco3.cpp).
 extern void CoCoLineObserveAndCut();
+extern void CoCoLineObserve();
 // GIME horizontal interrupt enables may have changed (coco3.cpp).
 extern void CoCoGimeHsyncArm();
 // Is the raster in the border the GIME interrupts for (coco3.cpp)?
@@ -437,6 +445,9 @@ unsigned char GimeRead(unsigned char port)
 
 	// iobus sets port range 0x90 to 0xBF
 	auto data = 0;
+	// An edge may have come since this slice or block began.
+	if (port == 0x92 || port == 0x93)
+		CoCoLineObserve();
 	switch (port)
 	{
 		case 0x92:

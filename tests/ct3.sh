@@ -17,14 +17,18 @@ ROM="${VCC_ROM:-$HOME/roms/coco3.rom}"
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 
 shot() {  # cpu name keys: each run has its own disk and settings
-    local d="$W/$1-$2"; mkdir "$d"; cp "$DISK" "$d/ct3.dsk"
-    printf '[CPU]\nCpuType=%s\n[Memory]\nRamSize=2\n[Misc]\nExternalBasicImage=%s\nCartAutoStart=0\n[Module]\nOnBoot=fd502.dll\n[FD-502]\nDiskRom=1\nDisk#0=%s\n' \
-        "$1" "$ROM" "$d/ct3.dsk" > "$d/run.ini"
+    local d="$W/$1-$2"; mkdir -p "$d"; cp "$DISK" "$d/ct3.dsk"
+    printf '[CPU]\nCpuType=%s\nGimeRevision=%s\n[Memory]\nRamSize=2\n[Misc]\nExternalBasicImage=%s\nCartAutoStart=0\n[Module]\nOnBoot=fd502.dll\n[FD-502]\nDiskRom=1\nDisk#0=%s\n' \
+        "$1" "$REV" "$ROM" "$d/ct3.dsk" > "$d/run.ini"
     VCC_INI="$d/run.ini" VCC_SHOT_FILE="$W/$1-$2.bmp" \
         "$BIN" "$ROM" 5000 "$3" >/dev/null 2>&1
 }
+# REV=1 runs it as a 1987 GIME. CT3 notices and changes its delays. Its second
+# set is left out then: the longer handler no longer fits the 3 and 6 cycle
+# loops it interrupts, so those pictures move from frame to frame.
+REV="${REV:-0}"; SETS="1:7 2:9 3:9"; [ "$REV" = 0 ] || SETS="1:7 3:9"
 for cpu in ${CPUS:-0 1}; do
-    for s in 1:7 2:9 3:9; do
+    for s in $SETS; do
         keys=$'LOADM"CT3"\n~~~~~~~~~~EXEC\n~~~~~~'${s%:*}
         for n in $(seq "${s#*:}"); do
             shot $cpu "${s%:*}-$n" "$keys" &
@@ -34,7 +38,7 @@ for cpu in ${CPUS:-0 1}; do
     done
 done
 
-python3 - "$W" <<'PY'
+python3 - "$W" "$REV" <<'PY'
 import glob, os, struct, sys
 LEFT, TOP, COLS, ROWS = 64, 25, 32, 16      # the 32 x 16 text screen
 def load(f):                                # one letter per pixel, every other row
@@ -75,6 +79,6 @@ for f in shots:
     why = check(load(f))
     if why: bad += 1; print(f"  FAIL: {['6809', '6309'][int(cpu)]} screen {name}: {why}")
 print(f"  {len(shots) - bad} of {len(shots)} screens exact")
-sys.exit(bad != 0 or len(shots) % 25 != 0 or not shots)
+sys.exit(bad != 0 or len(shots) % (25 if sys.argv[2] == '0' else 16) != 0 or not shots)
 PY
 echo "ct3: PASS"

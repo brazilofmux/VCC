@@ -89,6 +89,7 @@ static unsigned int TimerClockRate=0;
 static int TimerCycleCount=0;
 static unsigned int UnxlatedTickCounter = 0;
 static bool sGime87 = false;	// false = 1986 GIME, true = 1987 GIME
+bool CoCoGime87() { return sGime87; }
 static double NanosThisLine=0;
 static unsigned char BlinkPhase=1;
 static unsigned int AudioBuffer[16384];
@@ -269,6 +270,7 @@ static void OnBurstLine()
 // asserted now, see CpuCommon.h. Between slices the fraction of a cycle the
 // CPU is short of the event is in CycleDrift, or what it has run past it, if
 // negative. Zero inside a slice.
+static int gSeenLate = 0;	// more cycles, for the line being asserted
 int CoCoInterruptDelay()
 {
 	if (gInCpuSlice)
@@ -277,7 +279,7 @@ int CoCoInterruptDelay()
 	// An edge on a boundary belongs to the next cycle, as in CPUCycle.
 	const int past = CycleDrift < 0 ? (int)ceil(-CycleDrift - 0.001) - 1 : 0;
 	const int delay = boundary + OverClock - past;
-	return delay > 0 ? delay : 0;
+	return (delay > 0 ? delay : 0) + gSeenLate;
 }
 
 // Cycles a block may run past the end of the slice about to start, at most
@@ -945,7 +947,11 @@ void HSYNC(unsigned char level)
 	{
 		EmuState.Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenHSYNCLow, 0);
 		// The GIME horizontal interrupt is not here, see OnGimeHsync.
+		// On the 1987 it falls too close to the CPU's next cycle to be seen in
+		// it, once through the PIA: a cycle later than on the 1986 (CT3 1.4).
+		gSeenLate = sGime87 ? 1 : 0;
 		irq_hs(0);
+		gSeenLate = 0;
 	}
 	else
 	{

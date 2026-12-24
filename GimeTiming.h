@@ -50,8 +50,10 @@ constexpr int RightEdge(bool wide) { return LeftEdge(wide) + (wide ? 640 : 512);
 constexpr int LeftBorderEnd(bool wide) { return LeftEdge(wide) - CountClocks; }
 
 // A horizontal offset counts for the line if its write ends this long before
-// the picture: one count (measured on the die; GSCR6 and GSCR6D on a 1987).
+// the picture: one count (measured on the die).
+// The 1987 takes it 10 to 18 before.
 constexpr int HoffsetLead = CountClocks;
+constexpr int HoffsetLead87 = 12;
 
 // Where field sync falls and rises, and the vertical border interrupt comes,
 // in their lines. Hres is $FF99 bits 4-2, with bit 0 clear in CoCo 1/2 modes
@@ -61,7 +63,23 @@ constexpr int FieldSyncClock(int hres, bool graphics)
 	constexpr int clocks[] = { 225, 221, 161, 157, 227, 227, 163, 163 };
 	return clocks[(hres >> 2) * 4 + (hres & 1) * 2 + (graphics ? 1 : 0)];
 }
-constexpr int EarliestFieldSync = 157;
+
+// On the 1987 field sync does not move against the CPU clock, and horizontal
+// sync does, with the mode. Here lines start with horizontal sync at 0 and the
+// CPU's cycles do too, so it is the horizontal border interrupt that carries
+// the difference: 160 clocks before the sync, or 96 when the picture is wide,
+// and this much later. In CoCo 1/2 modes $FF99 counts as for text. (Daniel
+// Spears, GPHASE and GCOCO.) Field sync comes 131 clocks after the CPU cycle
+// that horizontal sync falls just before; here that is one cycle on, at 8 or
+// 16, so anything from 144 to 151 suits both speeds. Craig Allsop's CT3 expects
+// the same: 5 cycles sooner than on a 1986, at 0.89 MHz.
+constexpr int FieldSyncClock87 = 147;
+constexpr int HborderClock87(int hres, bool wide, bool graphics)
+{
+	constexpr int shift[] = { 2, 6, 2, 2, 0, 0, 0, 14 };
+	return LineClocks - (wide ? 96 : 160) + shift[(hres >> 1) * 2 + (graphics ? 1 : 0)];
+}
+constexpr int EarliestFieldSync = 147;	// the 1987, always
 
 // The timer counts lines two counts before each ends. A register write takes
 // a count to reach it (measured).
