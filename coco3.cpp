@@ -1138,7 +1138,7 @@ _inline void CPUCycle(double NanosToRun)
 	EmuState.Debugger.TraceEmulatorCycle(VCC::TraceEvent::EmulatorCycle, 20, 0, 0, 0, emulationCycles, emulationDrift);
 }
 
-// GIME timer. The counter loads the value plus GimeTimerOffset() and counts scanlines just before each ends, or 4 clocks a
+// GIME timer. The counter loads the value plus GimeTimerOffset() and counts scanlines as each ends, or 4 clocks a
 // tick. In line mode the interrupt comes with the next hsync fall.
 constexpr int TIMER_LINE_COUNT_CLOCK = GimeTiming::TimerLineClock;
 constexpr int TIMER_RESTART_DELAY = GimeTiming::TimerWriteDelay;

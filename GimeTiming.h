@@ -81,9 +81,9 @@ constexpr int HborderClock87(int hres, bool wide, bool graphics)
 }
 constexpr int EarliestFieldSync = 147;	// the 1987, always
 
-// The timer counts lines two counts before each ends. A register write takes
-// a count to reach it (measured).
-constexpr int TimerLineClock = LineClocks - 2 * CountClocks;
+// The timer counts lines as horizontal sync falls (Daniel Spears). A register
+// write takes a count to reach it (measured).
+constexpr int TimerLineClock = LineClocks;
 constexpr int TimerWriteDelay = 1 * CountClocks;
 
 // ---- Down a frame ----
