@@ -136,6 +136,21 @@ struct GimeGpu
 			RowAddress += RowPitch();
 	}
 
+	// The same as `count` calls of NextPictureLine.
+	void NextPictureLines(int count)
+	{
+		const int perRow = LinesperRow > 1 ? LinesperRow : 1;
+		const int left = RowLine + 1 < perRow ? perRow - RowLine : 1;	// in this row
+		if (count < left)
+		{
+			RowLine += count;
+			return;
+		}
+		RowLine = (count - left) % perRow;
+		if ((CC3Vmode & 7) != 7)
+			RowAddress += (1 + (count - left) / perRow) * RowPitch();
+	}
+
 	unsigned int GetYStride(int y, unsigned int pitch)
 	{
 		return (((y + PictureTop) * 2) * pitch) + HorzCenter - 1;

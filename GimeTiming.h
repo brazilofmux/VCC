@@ -111,6 +111,9 @@ constexpr bool FrameEnds(int line, bool hz50)
 // The line after `line` on which the next frame begins.
 constexpr int NextFrameEnd(int line, bool hz50)
 {
+	// No frame ends before the shortest one does.
+	if (line < FrameLines(false) - 1)
+		line = FrameLines(false) - 1;
 	do
 		++line;
 	while (!FrameEnds(line, hz50));
@@ -137,16 +140,6 @@ constexpr PictureLines PictureFor(int height, bool hz50, bool gimeX)
 	if (height == 2 && gimeX && !hz50)
 		return { 34, 244 };
 	return hz50 ? at50[height] : at60[height];
-}
-
-// The next line that some setting starts or ends the picture on, or could end
-// the frame on. Between them nothing can change, whatever is written.
-constexpr int NextEdgeLine(int line)
-{
-	for (int edge : { 26, 34, 41, 43, 53, 66, 70, 235, 240, 244, 251, 262, FrameLines(false) })
-		if (edge > line)
-			return edge;
-	return line + 1;
 }
 
 // The screen's start address is taken on the first line of the picture, where

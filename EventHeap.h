@@ -162,6 +162,17 @@ public:
         }
     }
 
+    // Both at once: enable an event and set its deadline.
+    void Arm(int id, double deadline)
+    {
+        if (id >= 0 && id < count_)
+        {
+            events_[id].deadline = deadline;
+            events_[id].enabled = true;
+            SortEvents();
+        }
+    }
+
     // Reset all events.
     void Clear()
     {

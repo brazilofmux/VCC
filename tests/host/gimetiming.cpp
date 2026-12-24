@@ -66,10 +66,17 @@ int main()
 		Check(FrameLines(hz50) == n, "lines in a frame", hz50, lpf, FrameLines(hz50), n);
 		Check(setting.first == first, "first line", hz50, lpf, setting.first, first);
 		Check(setting.end == end, "end line", hz50, lpf, setting.end, end);
-		if (first >= 0 && end < FrameLines(false))
-			Check(NextEdgeLine(first - 1) == first && NextEdgeLine(end - 1) == end,
-				"edge lines", hz50, lpf, NextEdgeLine(first - 1), first);
 	}
+	// NextFrameEnd skips the lines that end no frame.
+	for (int hz50 = 0; hz50 < 2; ++hz50)
+		for (int line = -1; line < 330; ++line)
+		{
+			int end = line + 1;
+			while (!FrameEnds(end, hz50))
+				++end;
+			Check(NextFrameEnd(line, hz50) == end, "next end of a frame", hz50, 0, NextFrameEnd(line, hz50), end);
+		}
+
 	// Where a frame ends once it is past the end of a 60 Hz one, with the 50
 	// Hz bit of the moment.
 	for (int hz50 = 0; hz50 < 2; ++hz50)

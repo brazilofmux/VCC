@@ -181,7 +181,8 @@ bool PakTickDemandActive();
 static struct
 {
 	bool   active = false;
-	int    linesTotal = 0;
+	int    linesTotal = 0;     // see CoCoPictureObserve
+	bool   shortened = false;  // linesTotal came down while a slice ran
 	int    edgesFired = 0;     // carries over: a block can run past the end
 	double nanosDone = 0;      // completed CPU slices within the burst
 	bool   eventArmed = false; // heap event took over the edges
@@ -473,9 +474,13 @@ static bool CanBurstLines()
 	       !PakTickDemandActive();
 }
 
-static void BurstLines(int count)
+// Run up to `count` lines, less if the program changes where the picture or
+// the frame ends. Returns how many.
+static int BurstLines(int count)
 {
 	gBurst.active = true;
+	gBurst.linesTotal = count;
+	gBurst.shortened = false;
 	gBurst.nanosDone = 0;
 	gBurst.eventArmed = false;
 	gRasterNanos = 0;
@@ -483,12 +488,14 @@ static void BurstLines(int count)
 		FireNextEdge();
 	SyncGimeHsync();
 	CPUCycle(NanosPerLine * count);
+	count = gBurst.linesTotal;
 	gBurst.active = false;
 	if (gBurst.eventArmed)
 		eventHeap.SetEnabled(evtBurstLine, false);
 	FireEdgesBefore(2 * count);
 	gBurst.edgesFired -= 2 * count;
 	gFrameLines += count;
+	return count;
 }
 
 GimeGpu gGimeGpu;
@@ -547,8 +554,7 @@ static void OnGimeVsync()
 
 static void ScheduleAt(int id, double nanos)
 {
-	eventHeap.SetDeadline(id, nanos);
-	eventHeap.SetEnabled(id, true);
+	eventHeap.Arm(id, nanos);
 }
 
 static GimeTiming::GimeFrame gFrame;		// picture or border
@@ -560,6 +566,43 @@ static int gGimeVsyncLine = -1;	// where the vertical interrupt is expected
 static GimeTiming::PictureLines PictureSetting()
 {
 	return GimeTiming::PictureFor(gGimeGpu.VresIndex, Hz50(), GimeXEnabled());
+}
+
+// The next line after `line` that the picture or the frame can start or end on,
+// as things are set now. CoCoPictureObserve sees to a change of them.
+static GimeTiming::PictureLines gPlanned;
+static int gPlannedFrameEnd = 0;
+static int NextEdgeLine(int line)
+{
+	gPlanned = PictureSetting();
+	gPlannedFrameEnd = gFrameEnd;
+	int next = gFrameEnd;
+	for (int edge : { gPlanned.first, gPlanned.end })
+		if (edge > line && edge < next)
+			next = edge;
+	return next > line ? next : line + 1;
+}
+
+// Call after a guest write that can move the edges. The burst was planned
+// without that, so it ends with this line.
+void CoCoPictureObserve()
+{
+	if (!gInCpuSlice || !gBurst.active || gBurst.linesTotal <= 1)
+		return;
+	const GimeTiming::PictureLines now = PictureSetting();
+	if (now.first == gPlanned.first && now.end == gPlanned.end && gFrameEnd == gPlannedFrameEnd)
+		return;
+	// No edge was passed so far. Those of the new setting count from here on.
+	// The line is the one the instruction began in: what runs past the end of a
+	// line still counts for the start of the next, as between bursts.
+	// The margin is for one that began on the boundary, see CPUCycle.
+	const int line = (int)((BurstLiveNanos() + 0.001 / CyclesPerNano) / NanosPerLine);
+	if (line >= gBurst.linesTotal - 1)
+		return;
+	gLastLine = gFrameLines + line;
+	gBurst.linesTotal = line + 1;
+	gBurst.shortened = true;
+	CPUCutSlice();
 }
 
 // Keep the waiting vertical interrupt on the line the picture will end on, as
@@ -601,7 +644,8 @@ static void AimFieldSync()
 void CoCoFrameRateWritten(bool hz50)
 {
 	const double clock = gFrameLines * (double)GimeTiming::LineClocks + CoCoRasterClock();
-	const int line = (int)(clock / GimeTiming::LineClocks);
+	// The margin is for a write on the boundary, which belongs to the line after.
+	const int line = (int)((clock + 0.01) / GimeTiming::LineClocks);
 	if (line >= gFrameEnd)
 		return;
 	const int end = GimeTiming::NextFrameEnd(line, hz50);
@@ -742,17 +786,15 @@ void DebugDrawAudio()
 
 // Run `count` lines that need no draw calls: one burst when the burst
 // predicate allows, the classic per-line path otherwise.
-static void RunBlankLines(SystemState* st, int count)
+// Returns how many it ran, see BurstLines.
+static int RunBlankLines(SystemState* st, int count)
 {
 	if (count <= 0)
-		return;
+		return 0;
 	if (CanBurstLines())
-	{
-		BurstLines(count);
-		return;
-	}
-	for (int i = 0; i < count; ++i)
-		HLINE();
+		return BurstLines(count);
+	HLINE();
+	return 1;
 }
 
 static void BeginPicture(int row)
@@ -762,14 +804,15 @@ static void BeginPicture(int row)
 
 // Run `count` lines that are not drawn. In the picture, the GIME goes on
 // through video memory all the same.
-static void RunHiddenLines(SystemState* st, int count, bool begin = false)
+// Returns how many it ran, see BurstLines.
+static int RunHiddenLines(SystemState* st, int count, bool begin = false)
 {
-	RunBlankLines(st, count);
+	count = RunBlankLines(st, count);
 	if (begin)
 		BeginPicture(0);
 	if (gFrame.InPicture() && !EmuState.Debugger.IsHalted())
-		for (int i = 0; i < count; ++i)
-			gGimeGpu.NextPictureLine();
+		gGimeGpu.NextPictureLines(count);
+	return count;
 }
 
 // Run lines that are not drawn, up to `end` or the end of the frame. Returns
@@ -779,9 +822,7 @@ static int RunHiddenLinesTo(SystemState* st, int line, int end)
 	while (line < end && FrameGoesOn(line))
 	{
 		const bool begin = BeginFrameLine(line) == GimeTiming::GimeFrame::Edge::First;
-		const int count = (std::min)(GimeTiming::NextEdgeLine(line), end) - line;
-		RunHiddenLines(st, count, begin);
-		line += count;
+		line += RunHiddenLines(st, (std::min)(NextEdgeLine(line), end) - line, begin);
 	}
 	return line;
 }
@@ -859,7 +900,8 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	// while it is low and three after it rises.
 	gFrameLines = 0;
 	AimFieldSync();
-	RunHiddenLines(RFState, 7);
+	for (int run = 0; run < 7; )
+		run += RunHiddenLines(RFState, 7 - run);
 
 	// Top Border actually begins here, but is offscreen
 	const int firstVisible = 7 + gGimeGpu.TopOffScreen;
@@ -925,10 +967,10 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 			row = 0;
 		}
 		const bool picture = gFrame.InPicture();
-		const int count = skipDraw ? (std::min)(GimeTiming::NextEdgeLine(line), visibleEnd) - line : 1;
+		int count = 1;
 		RFState->LineCounter = row;
 		if (skipDraw)
-			RunHiddenLines(RFState, count, begin);
+			count = RunHiddenLines(RFState, (std::min)(NextEdgeLine(line), visibleEnd) - line, begin);
 		else
 		{
 			// Borders are only painted when they change.
@@ -1194,6 +1236,19 @@ _inline void CPUCycle(double NanosToRun)
 		else
 			CycleDrift = CyclesThisLine;
 
+		if (gBurst.shortened)
+		{
+			// The burst now ends with the line it is in, see CoCoPictureObserve.
+			// What the CPU has run past that is taken from the next one.
+			gBurst.shortened = false;
+			NanosThisLine = gBurst.linesTotal * NanosPerLine - gBurst.nanosDone;
+			if (nanosToConsume > NanosThisLine)
+			{
+				CycleDrift -= (nanosToConsume - NanosThisLine) * CyclesPerNano;
+				nanosToConsume = NanosThisLine;
+			}
+		}
+
 		EmuState.Debugger.TraceEmulatorCycle(VCC::TraceEvent::EmulatorCycle, 0,
 			NanosThisLine, nextDeadline, 0, CyclesThisLine, CycleDrift);
 		emulationCycles += CyclesThisLine;
@@ -1313,7 +1368,7 @@ static void OnTimerInterrupt()
 // An interrupt that was due before a guest access has come.
 void CoCoTimerObserve()
 {
-	if (gInCpuSlice)
+	if (gInCpuSlice && eventHeap.GetEvent(evtTimerInterrupt).enabled)
 		eventHeap.FireIfDue(evtTimerInterrupt, TimerAccessNanos());
 }
 
