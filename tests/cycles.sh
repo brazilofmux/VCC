@@ -8,6 +8,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tools/coco-run --headless --frames 1 tests/guest/cycles.asm >/dev/null 2>&1
 W="${TMPDIR:-/tmp}/coco-run/cycles"; BIN="${1:-build/vcc-headless}"
+# measured on real chips, see tests/undoc.sh
+only09='NEG < ($01)|40
+DEC > ($7B)|44
+NEG ,U ($62)|40
+$1B|24
+ANDCC ($38)|32
+STA #|24
+STX #|28
+$10 INCA|28
+$10 $11 INCA|32
+$10 $20 LBRA|40
+$10 ADDD #|36
+$11 ADDD ,U|44
+$11 STX #|32'
 both='LDY #|32
 RTS|64
 LBEQ taken|48
@@ -58,7 +72,9 @@ INI
         $'LOADM"CYCLES"\n~~~~~~~~~~EXEC '"$2"$'\n~~' >/dev/null 2>&1 || true
     python3 -I - "$d/screen.txt" "$3" "cpu $1 EXEC $2 $4" <<'PY'
 import re, sys
-got = re.findall(r"\d+", open(sys.argv[1]).read().split("EXEC 1")[-1][4:])
+# a number can run on over the end of a line
+lines = open(sys.argv[1]).read().split("EXEC 1")[-1].split("\n")[1:]
+got = re.findall(r"\d+", "".join(l.ljust(32) for l in lines))
 want = [w.split("|") for w in sys.argv[2].split("\n")]
 bad = 0
 if len(got) != len(want): print(f"  FAIL: {sys.argv[3]}: {len(got)} counts, want {len(want)}"); sys.exit(1)
@@ -72,6 +88,7 @@ PY
 fail=0
 for tier in X=1 VCC_NO_JIT=1 VCC_NO_BURST=1; do
     run 0 12288 "$both" $tier || fail=1
+    run 0 12297 "$only09" $tier || fail=1
     run 1 12288 "$both" $tier || fail=1
     run 1 12291 "$only63" $tier || fail=1
     run 1 12294 "$native" $tier || fail=1

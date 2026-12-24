@@ -95,12 +95,12 @@ static const bool IsTerminator[256] = {
 // 0x00-0x0F: direct page ops. 0x0E = JMP direct
    0,0,0,0,0,0,0,0, 0,0,0,0,0,0,1,0,
 // 0x10-0x1F: 0x10=Page2(term), 0x11=Page3(term), 0x13=SYNC, 0x15=HALT,
-//            0x16=LBRA, 0x17=LBSR
-   1,1,0,1,0,1,1,1, 0,0,0,0,0,0,0,0,
+//            0x16=LBRA, 0x17=LBSR, 0x14=halt and catch fire, as 0xCD
+   1,1,0,1,1,1,1,1, 0,0,0,0,0,0,0,0,
 // 0x20-0x2F: all branches are terminators
    1,1,1,1,1,1,1,1, 1,1,1,1,1,1,1,1,
-// 0x30-0x3F: 0x39=RTS, 0x3B=RTI, 0x3C=CWAI, 0x3F=SWI
-   0,0,0,0,0,0,0,0, 0,1,0,1,1,0,0,1,
+// 0x30-0x3F: 0x39=RTS, 0x3B=RTI, 0x3C=CWAI, 0x3E and 0x3F=SWI
+   0,0,0,0,0,0,0,0, 0,1,0,1,1,0,1,1,
 // 0x40-0x4F: inherent A ops - none are terminators
    0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
 // 0x50-0x5F: inherent B ops - none are terminators
@@ -117,8 +117,8 @@ static const bool IsTerminator[256] = {
    0,0,0,0,0,0,0,0, 0,0,0,0,0,1,0,0,
 // 0xB0-0xBF: extended ops. 0xBD = JSR extended
    0,0,0,0,0,0,0,0, 0,0,0,0,0,1,0,0,
-// 0xC0-0xFF: no terminators in these rows
-   0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
+// 0xC0-0xFF: no terminators in these rows but 0xCD
+   0,0,0,0,0,0,0,0, 0,0,0,0,0,1,0,0,
    0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
    0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
    0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
@@ -148,6 +148,9 @@ static int gCycleFor;   // stashed CycleFor for fallback handlers
 
 // Fallback handler: re-dispatches through the existing Do_Opcode switch.
 // Used for opcodes not yet extracted into standalone handlers.
+static void Undocumented(int CycleFor);
+static void UndocumentedPrefixed(bool page3);
+
 static void op_FALLBACK() {
     pc.Reg--;               // back up PC so Do_Opcode re-reads the opcode
     Do_Opcode(gCycleFor);
@@ -156,15 +159,15 @@ static void op_FALLBACK() {
 // Page 1 handler table (256 entries).
 static OpcodeHandler HandlerTable[256] = {
     // $00-$0F: Direct page RMW + JMP
-    op_NEG_D,   op_ILLEGAL, op_ILLEGAL, op_COM_D,     // 00-03
-    op_LSR_D,   op_ILLEGAL, op_ROR_D,   op_ASR_D,     // 04-07
-    op_ASL_D,   op_ROL_D,   op_DEC_D,   op_ILLEGAL,   // 08-0B
+    op_NEG_D,   op_FALLBACK, op_FALLBACK, op_COM_D,     // 00-03
+    op_LSR_D,   op_FALLBACK, op_ROR_D,   op_ASR_D,     // 04-07
+    op_ASL_D,   op_ROL_D,   op_DEC_D,   op_FALLBACK,   // 08-0B
     op_INC_D,   op_TST_D,   op_JMP_D,   op_CLR_D,     // 0C-0F
 
     // $10-$1F: Page2, Page3, NOP, SYNC, HALT, LBRA, LBSR, DAA, ORCC, ANDCC, SEX, EXG, TFR
     op_FALLBACK, op_FALLBACK, op_NOP,      op_FALLBACK,  // 10-13
-    op_ILLEGAL,  op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 14-17
-    op_ILLEGAL,  op_FALLBACK, op_FALLBACK, op_ILLEGAL,   // 18-1B
+    op_FALLBACK,  op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 14-17
+    op_FALLBACK,  op_FALLBACK, op_FALLBACK, op_FALLBACK,   // 18-1B
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 1C-1F
 
     // $20-$2F: Branches (all fallback for now)
@@ -176,38 +179,38 @@ static OpcodeHandler HandlerTable[256] = {
     // $30-$3F: LEA, PSH, PUL, RTS, ABX, RTI, CWAI, MUL, SWI
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 30-33
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 34-37
-    op_ILLEGAL,  op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 38-3B
+    op_FALLBACK,  op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 38-3B
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 3C-3F
 
     // $40-$4F: Inherent A
-    op_NEGA,    op_ILLEGAL, op_ILLEGAL, op_COMA,       // 40-43
-    op_LSRA,    op_ILLEGAL, op_RORA,    op_ASRA,       // 44-47
-    op_ASLA,    op_ROLA,    op_DECA,    op_ILLEGAL,    // 48-4B
-    op_INCA,    op_TSTA,    op_ILLEGAL, op_CLRA,       // 4C-4F
+    op_NEGA,    op_FALLBACK, op_FALLBACK, op_COMA,       // 40-43
+    op_LSRA,    op_FALLBACK, op_RORA,    op_ASRA,       // 44-47
+    op_ASLA,    op_ROLA,    op_DECA,    op_FALLBACK,    // 48-4B
+    op_INCA,    op_TSTA,    op_FALLBACK, op_CLRA,       // 4C-4F
 
     // $50-$5F: Inherent B
-    op_NEGB,    op_ILLEGAL, op_ILLEGAL, op_COMB,       // 50-53
-    op_LSRB,    op_ILLEGAL, op_RORB,    op_ASRB,       // 54-57
-    op_ASLB,    op_ROLB,    op_DECB,    op_ILLEGAL,    // 58-5B
-    op_INCB,    op_TSTB,    op_ILLEGAL, op_CLRB,       // 5C-5F
+    op_NEGB,    op_FALLBACK, op_FALLBACK, op_COMB,       // 50-53
+    op_LSRB,    op_FALLBACK, op_RORB,    op_ASRB,       // 54-57
+    op_ASLB,    op_ROLB,    op_DECB,    op_FALLBACK,    // 58-5B
+    op_INCB,    op_TSTB,    op_FALLBACK, op_CLRB,       // 5C-5F
 
     // $60-$6F: Indexed RMW + JMP
-    op_NEG_X,   op_ILLEGAL, op_ILLEGAL, op_COM_X,      // 60-63
-    op_LSR_X,   op_ILLEGAL, op_ROR_X,   op_ASR_X,      // 64-67
-    op_ASL_X,   op_ROL_X,   op_DEC_X,   op_ILLEGAL,    // 68-6B
+    op_NEG_X,   op_FALLBACK, op_FALLBACK, op_COM_X,      // 60-63
+    op_LSR_X,   op_FALLBACK, op_ROR_X,   op_ASR_X,      // 64-67
+    op_ASL_X,   op_ROL_X,   op_DEC_X,   op_FALLBACK,    // 68-6B
     op_INC_X,   op_TST_X,   op_JMP_X,   op_CLR_X,      // 6C-6F
 
     // $70-$7F: Extended RMW + JMP
-    op_NEG_E,   op_ILLEGAL, op_ILLEGAL, op_COM_E,      // 70-73
-    op_LSR_E,   op_ILLEGAL, op_ROR_E,   op_ASR_E,      // 74-77
-    op_ASL_E,   op_ROL_E,   op_DEC_E,   op_ILLEGAL,    // 78-7B
+    op_NEG_E,   op_FALLBACK, op_FALLBACK, op_COM_E,      // 70-73
+    op_LSR_E,   op_FALLBACK, op_ROR_E,   op_ASR_E,      // 74-77
+    op_ASL_E,   op_ROL_E,   op_DEC_E,   op_FALLBACK,    // 78-7B
     op_INC_E,   op_TST_E,   op_JMP_E,   op_CLR_E,      // 7C-7F
 
     // $80-$FF: ALU ops (all fallback for now)
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 80-83
-    op_FALLBACK, op_FALLBACK, op_FALLBACK, op_ILLEGAL,   // 84-87
+    op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,   // 84-87
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 88-8B
-    op_FALLBACK, op_FALLBACK, op_FALLBACK, op_ILLEGAL,   // 8C-8F
+    op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,   // 8C-8F
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 90-93
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 94-97
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // 98-9B
@@ -221,9 +224,9 @@ static OpcodeHandler HandlerTable[256] = {
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // B8-BB
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // BC-BF
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // C0-C3
-    op_FALLBACK, op_FALLBACK, op_FALLBACK, op_ILLEGAL,   // C4-C7
+    op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,   // C4-C7
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // C8-CB
-    op_FALLBACK, op_ILLEGAL,  op_FALLBACK, op_ILLEGAL,   // CC-CF
+    op_FALLBACK, op_FALLBACK,  op_FALLBACK, op_FALLBACK,   // CC-CF
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // D0-D3
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // D4-D7
     op_FALLBACK, op_FALLBACK, op_FALLBACK, op_FALLBACK,  // D8-DB
@@ -911,7 +914,7 @@ void Do_Opcode(int CycleFor)
 			EmuState.Debugger.Halt();
 			PC_REG -= 1;
 		} else {
-			CycleCounter+=2;
+			Undocumented(CycleFor);
 		}
 		break;
 
@@ -955,6 +958,7 @@ void Do_Opcode(int CycleFor)
 		A_REG= temp16 & 0xFF;
 		cc[N]= NTEST8(A_REG);
 		cc[Z]= ZTEST(A_REG);
+		cc[V]= cc[C] != cc[N];	// not cleared, as the datasheet says
 		CycleCounter+=2;
 		break;
 
@@ -1420,10 +1424,6 @@ void Do_Opcode(int CycleFor)
 		cc[C]= B_REG >0x7F;
 		cc[Z]= ZTEST(D_REG);
 		CycleCounter+=11;
-		break;
-
-	case RESET:	//Undocumented
-		MC6809Reset();
 		break;
 
 	case SWI1_I: //3F
@@ -3112,10 +3112,239 @@ void Do_Opcode(int CycleFor)
 		break;
 
 	default:
+		Undocumented(CycleFor);
 		break;
 	}//End Switch
 
 } // Do_Opcode ENDS
+
+// What the 6809 does with the opcodes Motorola doesn't list, as measured on
+// real chips: "Undocumented 6809 Behaviours" in the wiki of
+// github.com/hoglet67/6809Decoder, partly from a document by David Flamand.
+//
+// Not done: after an unprefixed store immediate ($87, $8F, $C7, $CF) the flags
+// depend on the instruction before it. They are set here as after most.
+
+static void StackAllAndJump(unsigned short vector)
+{
+	// Like SWI, but E, F and I stay as they are, also in the saved CC.
+	MemWrite8( pc.B.lsb,--s.Reg);
+	MemWrite8( pc.B.msb,--s.Reg);
+	MemWrite8( u.B.lsb,--s.Reg);
+	MemWrite8( u.B.msb,--s.Reg);
+	MemWrite8( y.B.lsb,--s.Reg);
+	MemWrite8( y.B.msb,--s.Reg);
+	MemWrite8( x.B.lsb,--s.Reg);
+	MemWrite8( x.B.msb,--s.Reg);
+	MemWrite8( dp.B.msb,--s.Reg);
+	MemWrite8(B_REG,--s.Reg);
+	MemWrite8(A_REG,--s.Reg);
+	MemWrite8(get_cc_flags(),--s.Reg);
+	pc.Reg=MemRead16(vector);
+	CycleCounter+=19;
+}
+
+// STX, STY, STU and STS #: the low byte of the register goes to the second
+// byte of the operand, the high byte nowhere.
+static void StoreImmediate16(unsigned char lsb)
+{
+	MemWrite8(lsb,pc.Reg+1);
+	pc.Reg+=2;
+	cc[N]= true;
+	cc[Z]= false;
+	cc[V]= false;
+	CycleCounter+=3;
+}
+
+static void StoreImmediate8()
+{
+	pc.Reg++;
+	cc[N]= true;
+	cc[Z]= false;
+	cc[V]= false;
+	CycleCounter+=2;
+}
+
+// ADDD that only sets the flags.
+static void AddFlagsOnly(unsigned short reg, unsigned short operand)
+{
+	temp32= reg + operand;
+	cc[C]= (temp32 & 0x10000)>>16;
+	cc[V]= OTEST16(cc[C],temp32,operand,reg);
+	temp16= temp32 & 0xFFFF;
+	cc[Z]= ZTEST(temp16);
+	cc[N]= NTEST16(temp16);
+}
+
+// Address of a direct (0), indexed (2) or extended (3) operand.
+static unsigned short OperandAddress(int mode)
+{
+	unsigned short ea;
+	if (mode == 0) { ea = EA_DIRECT(); }
+	else if (mode == 2) { ea = EA_INDEXED(); }
+	else { ea = EA_EXTENDED(); }
+	return ea;
+}
+
+static void Undocumented(int CycleFor)
+{
+	const unsigned char opcode = MemFetch8(pc.Reg-1);
+	const unsigned char low = opcode & 0x0F;
+	const unsigned char row = opcode >> 4;
+
+	if (row == 0 || (row >= 4 && row <= 7))
+	{
+		// NEG, COM or NEG, LSR and DEC in columns 1, 2, 5 and B, and CLRA and
+		// CLRB that leave C alone.
+		const bool memory = row != 4 && row != 5;
+		unsigned short ea = 0;
+		unsigned char value = row == 4 ? A_REG : B_REG;
+		if (memory)
+		{
+			ea = OperandAddress(row == 0 ? 0 : row == 6 ? 2 : 3);
+			value = MemRead8(ea);
+		}
+		if (low == 0x0E)
+		{
+			temp8 = 0;
+			cc[Z] = true; cc[N] = false; cc[V] = false;
+		}
+		else if (low == 0x05)
+		{
+			BODY_LSR(value);
+		}
+		else if (low == 0x0B)
+		{
+			BODY_DEC(value);
+			cc[C] = value != 0;
+		}
+		else if (low == 0x02 && cc[C])
+		{
+			BODY_COM(value);
+		}
+		else
+		{
+			BODY_NEG(value);
+		}
+		if (memory)
+			MemWrite8(temp8, ea);
+		else if (row == 4)
+			A_REG = temp8;
+		else
+			B_REG = temp8;
+		CycleCounter += row == 7 ? 7 : memory ? 6 : 2;
+		return;
+	}
+
+	switch (opcode)
+	{
+	case 0x14:	// Halt and catch fire: only a reset ends it. A SYNC with
+	case 0x15:	// everything masked, over and over.
+	case 0xCD:
+		cc[I]=true;
+		cc[F]=true;
+		pc.Reg--;
+		CycleCounter=CycleFor;
+		SyncWaiting=1;
+		break;
+
+	case 0x18:	// Shuffles the flags, by way of the next byte
+	{
+		const unsigned char next = MemFetch8(pc.Reg);
+		const unsigned char was = get_cc_flags();
+		const unsigned char carry = ((was & next & 1) || (was & next & 4)) ? 2 : 0;
+		set_cc_flags(((was & next & 0x40) << 1) | ((was & next & 0x20) << 1) |
+			((was & next & 0x10) << 1) | ((was & next & 0x08) << 1) |
+			((was & next & 0x04) << 1) | ((was & next & 0x02) << 1) | carry);
+		CycleCounter+=3;
+		break;
+	}
+
+	case 0x1B:	// NOP
+		CycleCounter+=2;
+		break;
+
+	case 0x38:	// ANDCC, a cycle longer
+		set_cc_flags(get_cc_flags() & MemFetch8(pc.Reg++));
+		CycleCounter+=4;
+		break;
+
+	case 0x3E:
+		StackAllAndJump(VRESET);
+		break;
+
+	case 0x87:
+	case 0xC7:
+		StoreImmediate8();
+		break;
+
+	case 0x8F:
+	case 0xCF:
+	{
+		const unsigned char lsb = opcode == 0x8F ? x.B.lsb : u.B.lsb;
+		StoreImmediate16(lsb);
+		break;
+	}
+
+	default:
+		CycleCounter+=2;
+		break;
+	}
+}
+
+// After a $10 or $11 the opcodes that aren't listed there work as without it, a
+// cycle longer, but for these. Any more prefixes only take a cycle.
+static void UndocumentedPrefixed(bool page3)
+{
+	const unsigned char opcode = MemFetch8(pc.Reg-1);
+	CycleCounter+=1;
+	switch (opcode)
+	{
+	case Page2:
+	case Page3:
+		if (page3)
+			P3_Opcode();
+		else
+			P2_Opcode();
+		break;
+
+	case 0x3E:
+		StackAllAndJump(page3 ? VFIRQ : VSWI2);
+		break;
+
+	case 0xC3: case 0xD3: case 0xE3: case 0xF3:
+	{
+		unsigned short ea = pc.Reg;
+		if (opcode == 0xC3) pc.Reg+=2;
+		else ea = OperandAddress(opcode == 0xD3 ? 0 : opcode == 0xE3 ? 2 : 3);
+		AddFlagsOnly(page3 ? (unsigned short)(u.Reg | 0xFF00) : D_REG, MemRead16(ea));
+		CycleCounter+= opcode == 0xC3 ? 4 : opcode == 0xF3 ? 7 : 6;
+		break;
+	}
+
+	case 0x8F:
+		StoreImmediate16(page3 ? x.B.lsb : y.B.lsb);
+		break;
+
+	case 0xCF:
+		StoreImmediate16(page3 ? u.B.lsb : s.B.lsb);
+		break;
+
+	case 0x20:	// LBRA
+		if (!page3)
+		{
+			const unsigned short offset = MemFetch16(pc.Reg);
+			pc.Reg+=2+offset;
+			CycleCounter+=5;
+			break;
+		}
+		// fall through
+	default:
+		pc.Reg--;
+		Do_Opcode(gCycleFor);
+		break;
+	}
+}
 
 
 void P2_Opcode()
@@ -3506,6 +3735,7 @@ void P2_Opcode()
 		break;
 
 	default:
+		UndocumentedPrefixed(false);
 		break;
 	}
 } // P2_Opcode ends
@@ -3519,7 +3749,7 @@ void P3_Opcode()
 		if (EmuState.Debugger.Break_Enabled()) {
 			EmuState.Debugger.Halt();
 		} else {
-			CycleCounter+=4;
+			UndocumentedPrefixed(true);
 		}
 		break;
 
@@ -3626,6 +3856,7 @@ void P3_Opcode()
 		break;
 
 	default:
+		UndocumentedPrefixed(true);
 		break;
 	}
 
