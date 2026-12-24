@@ -51,14 +51,38 @@ static inline void RecomputeInterruptOR()
 }
 
 //
+// The CPU acts on an interrupt line 16 clocks (OverClock cycles) after the
+// first cycle boundary that follows the edge. Measured on a 1987 CoCo 3 by
+// Daniel Spears, as the time from HBORD through SYNC to a palette write: 4
+// cycles from the E fall before the edge at 0.89 MHz (GPALGAP6), 5 at 1.79
+// (GRASTER), of which waking takes 2. Lines asserted between slices are
+// timed from there; one asserted by the program itself is seen at once.
+//
+extern int CoCoInterruptDelay();
+static int gLineSeenAt = 0;		// CycleCounter value, this slice
+static int gNextLineSeenAt = 0;	// the same for the slice to come
+
+static inline void SeeLineLater()
+{
+	gNextLineSeenAt = CoCoInterruptDelay();
+}
+
+// Call before CycleCounter starts again for a new slice.
+static inline void BeginInterruptSlice()
+{
+	const int left = gLineSeenAt - CycleCounter;
+	gLineSeenAt = left > gNextLineSeenAt ? left : gNextLineSeenAt;
+	gNextLineSeenAt = 0;
+}
+
+//
 // Latch the interrupt lines
 // This done per instruction top of state A (see figure 15, 6809 spec) and also waiting in SYNC
 //
 static inline void LatchInterrupts()
 {
-	// One stage: an interrupt is taken after the instruction it arrives
-	// in. Slices end on that boundary (coco3.cpp), so no further delay.
-	InterruptLatch = InterruptLineOR;
+	// A line just asserted is not seen yet, see SeeLineLater
+	InterruptLatch = CycleCounter < gLineSeenAt ? InterruptLatch & InterruptLineOR : InterruptLineOR;
 }
 
 //
@@ -81,15 +105,13 @@ static inline bool InterruptDeliverable()
 }
 
 //
-// Cycles the next Exec owes for waking from SYNC or CWAI: two, counted
-// from the first cycle boundary after the line was asserted. The sleeping
-// CPU gave up its slice at the whole cycle before that.
+// Cycles the next Exec owes for waking from SYNC or CWAI: two, once the
+// line is seen.
 //
-extern bool CoCoPartialCycle();
 static int WakeCycles = 0;
 static inline void ChargeWake()
 {
-	WakeCycles = CoCoPartialCycle() ? 3 : 2;
+	WakeCycles = CoCoInterruptDelay() + 2;
 }
 
 //

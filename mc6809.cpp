@@ -517,6 +517,7 @@ int MC6809Exec(int CycleFor)
 {
 	extern int JS_Ramp_Clock;
 	int PrevCycleCount = 0;
+	BeginInterruptSlice();
 	CycleCounter=WakeCycles;
 	WakeCycles=0;
 	gCutRequested = false;
@@ -3716,6 +3717,8 @@ void MC6809AssertInterupt(InterruptSource src, Interrupt interrupt)
 	assert(src >= IS_NMI && src < IS_MAX);
 	assert(interrupt >= INT_IRQ && interrupt <= INT_NMI);
 
+	if (!(InterruptLineOR & Bit(interrupt)))
+		SeeLineLater();
 	InterruptLine[src] |= Bit(interrupt);
 	InterruptLineOR |= Bit(interrupt);
 	if (SyncWaiting || interrupt == INT_NMI)

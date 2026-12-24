@@ -44,6 +44,7 @@ ourselves is worth more.
 | Mode changes mid-frame | ● | `modesplt`, `rowtest` | a real CoCo 3 (Craig) |
 | Row heights and row addressing | ● | `rowtest`, `modesplt` | a real CoCo 3 (Craig) |
 | When the start address and vertical scroll are taken | ● | `startadr` | real 1986 and 1987 chips (Luc Dion) |
+| How soon the CPU sees an interrupt | ● | `fscount`, `ct3`, `hoffset`, `hsint` | real 1986 (CT3) and 1987 chips |
 | When the horizontal offset is taken | ● | `hoffset` | a real 1987 chip (Daniel Spears) |
 | Vertical scroll register | ◐ | `rowtest` (a change part way down); the table itself is Craig's | a real CoCo 3 |
 | Artifact colors, composite | — | | |

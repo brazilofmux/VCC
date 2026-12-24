@@ -8161,6 +8161,7 @@ int HD6309Exec(int CycleFor)
 {
     extern int JS_Ramp_Clock;
 	int PrevCycleCount = 0;
+	BeginInterruptSlice();
 	CycleCounter = WakeCycles;
 	WakeCycles = 0;
 	gCycleFor = CycleFor;
@@ -8230,7 +8231,10 @@ int HD6309Exec(int CycleFor)
 			const CachedBlock* block = blockCache.Lookup(PC_REG);
 			int remaining = gCycleFor - CycleCounter;
 
-			if (block && block->total_cycles <= remaining + cpu_state.ChainSlack)
+			// An interrupt is due as soon as its line is seen: step up to there.
+			const bool stepping = CycleCounter < gLineSeenAt && InterruptDeliverable();
+
+			if (block && !stepping && block->total_cycles <= remaining + cpu_state.ChainSlack)
 			{
 				if (gBudgetStats) ++gDispFit;
 				// CRITICAL: if a recording is in progress, end it HERE before
@@ -8413,7 +8417,7 @@ int HD6309Exec(int CycleFor)
 				if (blockCache.IsRecording())
 					blockCache.EndRecord(PC_REG, CycleCounter);
 
-				ReplayBlock(block, gCycleFor);
+				ReplayBlock(block, stepping && gLineSeenAt < gCycleFor ? gLineSeenAt : gCycleFor);
 
 				if (JS_Ramp_Clock < 0xFFFF)
 					JS_Ramp_Clock += CycleCounter - PrevCycleCount;
@@ -9243,6 +9247,8 @@ void HD6309AssertInterupt(InterruptSource src, Interrupt interrupt)
 	assert(src >= IS_NMI && src < IS_MAX);
 	assert(interrupt >= INT_IRQ && interrupt <= INT_NMI);
 
+	if (!(InterruptLineOR & Bit(interrupt)))
+		SeeLineLater();
 	InterruptLine[src] |= Bit(interrupt);
 	InterruptLineOR |= Bit(interrupt);
 	if (InterruptDeliverable())

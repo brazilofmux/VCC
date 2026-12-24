@@ -2,17 +2,17 @@
 # GIME horizontal interrupt: runs tests/guest/hsint.asm and checks
 #  1. one interrupt per line: 263 x 10 frames, give or take one
 #  2. it fires at the right edge of the picture, 759 clocks after the
-#     hsync fall for 512 wide modes and 825 for 640. The CPU sees it at
-#     the next cycle boundary (768, 832) and spends 2 cycles waking from
-#     SYNC; a 27 cycle delay and a store follow (33 cycles of 16 clocks to
-#     the write), a line is 912 clocks, and drawing starts at clock 167 or
-#     169. Borders are painted 16 at a time.
-#        32 columns: 768 + 528 - 912 - 167 = 217, so 224
-#        40 columns: 832 + 528 - 912 - 169 = 279, so 288
+#     hsync fall for 512 wide modes and 825 for 640. The CPU sees it 16
+#     clocks after the next cycle boundary (784, 848) and spends 2 cycles
+#     waking from SYNC; a 27 cycle delay and a store follow (33 cycles of 16
+#     clocks to the write), a line is 912 clocks, and drawing starts at clock
+#     183 or 185. Borders are painted 16 at a time.
+#        32 columns: 784 + 528 - 912 - 183 = 217, so 224
+#        40 columns: 848 + 528 - 912 - 185 = 279, so 288
 #     Upstream's own build (e5ca3c4) draws both at the same places.
 #  3. a background change in 40 column text lands at that same place
-#  4. a FIRQ handler's band: the instruction under way (0 to 3 cycles
-#     left), 10 to enter, the vector's LBRA and JMP (9) and 4 to the write
+#  4. a FIRQ handler's band, drawing and interrupt both 16 clocks on as
+#     above: the instruction under way (0 to 3 cycles left), 10 to enter, the vector's LBRA and JMP (9) and 4 to the write
 #     come to 57 to 105, so 64 to 112 on every line, as upstream draws it.
 #     An interrupt that is delivered late, or a second time after its
 #     handler returns, falls outside.

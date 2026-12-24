@@ -265,11 +265,19 @@ static void OnBurstLine()
 	}
 }
 
-// True between slices if guest time is partway through a CPU cycle: slices
-// run whole cycles and leave the fraction in CycleDrift.
-bool CoCoPartialCycle()
+// Cycles from where the CPU stands to where it sees an interrupt line
+// asserted now, see CpuCommon.h. Between slices the fraction of a cycle the
+// CPU is short of the event is in CycleDrift, or what it has run past it, if
+// negative. Zero inside a slice.
+int CoCoInterruptDelay()
 {
-	return !gInCpuSlice && CycleDrift > 0.001;
+	if (gInCpuSlice)
+		return 0;
+	const int boundary = CycleDrift > 0.001 ? 1 : 0;
+	// An edge on a boundary belongs to the next cycle, as in CPUCycle.
+	const int past = CycleDrift < 0 ? (int)ceil(-CycleDrift - 0.001) - 1 : 0;
+	const int delay = boundary + OverClock - past;
+	return delay > 0 ? delay : 0;
 }
 
 // Cycles a block may run past the end of the slice about to start, at most
@@ -1128,7 +1136,6 @@ _inline void CPUCycle(double NanosToRun)
 // tick. In line mode the interrupt comes with the next hsync fall.
 constexpr int TIMER_LINE_COUNT_CLOCK = GimeTiming::TimerLineClock;
 constexpr int TIMER_RESTART_DELAY = GimeTiming::TimerWriteDelay;
-constexpr int TIMER_FAST_DELAY = GimeTiming::TimerFastDelay;
 
 static double TimerPeriodNanos()
 {
@@ -1142,7 +1149,7 @@ static void StartTimer(unsigned int counts)
 {
 	double wait;
 	if (TimerClockRate)
-		wait = TIMER_RESTART_DELAY + TIMER_FAST_DELAY + counts * 4;
+		wait = TIMER_RESTART_DELAY + counts * 4;
 	else
 	{
 		// The first count is at the end of this line, or of the next if
@@ -1253,7 +1260,7 @@ void SetTimerClockRate(unsigned char rate)
 
 	// The timer does not restart: the counts still to go carry on at the new
 	// rate (measured). StartTimer's wait is up to this much over whole counts.
-	const double extra = TIMER_RESTART_DELAY + TIMER_FAST_DELAY;
+	const double extra = TIMER_RESTART_DELAY;
 	const double left = (eventHeap.GetEvent(evtTimerInterrupt).deadline - AccessNanos()) / NanosPerClock - extra;
 	const double counts = ceil(left / (TimerClockRate ? 4 : 912) - 0.01);
 	TimerClockRate = clockRate;

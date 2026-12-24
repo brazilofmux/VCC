@@ -50,10 +50,8 @@ constexpr int RightEdge(bool wide) { return LeftEdge(wide) + (wide ? 640 : 512);
 constexpr int LeftBorderEnd(bool wide) { return LeftEdge(wide) - CountClocks; }
 
 // A horizontal offset counts for the line if its write ends this long before
-// the picture. Both chips take it "about 3 cycles before the first visible
-// pixel" (Luc Dion); on a 1987 GSCR6 and GSCR6D (Daniel Spears) put it between
-// 21 and 27.
-constexpr int HoffsetLead = 24;
+// the picture: one count (measured on the die; GSCR6 and GSCR6D on a 1987).
+constexpr int HoffsetLead = CountClocks;
 
 // Where field sync falls and rises, and the vertical border interrupt comes,
 // in their lines. Hres is $FF99 bits 4-2, with bit 0 clear in CoCo 1/2 modes
@@ -66,10 +64,9 @@ constexpr int FieldSyncClock(int hres, bool graphics)
 constexpr int EarliestFieldSync = 157;
 
 // The timer counts lines two counts before each ends. A register write takes
-// a count to reach it, and the fast clock two more (measured).
+// a count to reach it (measured).
 constexpr int TimerLineClock = LineClocks - 2 * CountClocks;
 constexpr int TimerWriteDelay = 1 * CountClocks;
-constexpr int TimerFastDelay = 2 * CountClocks;
 
 // ---- Down a frame ----
 //
