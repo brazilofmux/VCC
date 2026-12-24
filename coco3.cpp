@@ -1344,7 +1344,6 @@ void MiscReset()
 	CyclesThisLine=0;
 	NanosThisLine=0;
 	AudioIndex=0;
-	ResetAudio();
 
 	// Initialize event heap with timer and audio events (both disabled at reset)
 	eventHeap.Clear();
@@ -1355,7 +1354,8 @@ void MiscReset()
 	evtFieldSync = eventHeap.Schedule("FieldSync", 0, 0, OnFieldSync, false);
 	evtGimeVsync = eventHeap.Schedule("GIMEVsync", 0, 0, OnGimeVsync, false);
 	evtStartAddress = eventHeap.Schedule("StartAddress", 0, 0, OnStartAddress, false);
-	return;
+	// Starts the audio event, so it has to come after.
+	ResetAudio();
 }
 
 unsigned int SetAudioRate (unsigned int Rate)
