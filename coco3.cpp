@@ -432,7 +432,8 @@ void CoCoLineObserve(bool clears)
 	}
 	if (!gBurst.active || gBurst.eventArmed)
 		return;
-	const double now = gBurst.nanosDone + AccessNanos();
+	// The margin is for an access on the very start of an edge, which has come.
+	const double now = gBurst.nanosDone + AccessNanos() + 0.001 / CyclesPerNano;
 	if (EdgeNanos(gBurst.edgesFired) <= now)
 	{
 		const int line = (int)(now / NanosPerLine);

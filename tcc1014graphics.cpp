@@ -10717,7 +10717,8 @@ void GimeGpu::NextLineLog()
 	for (auto& e : mHoffsets)
 		e.first -= CLK_LINE;
 	if (log.empty()) return;
-	while (mCpuLine.Index < log.size() && log[mCpuLine.Index].first < CLK_LINE)
+	// The margin is for a write on the boundary, which belongs to the next line.
+	while (mCpuLine.Index < log.size() && log[mCpuLine.Index].first < CLK_LINE - 0.01)
 		log[mCpuLine.Index++].second();
 	log.erase(log.begin(), log.begin() + mCpuLine.Index);
 	for (auto& e : log)
