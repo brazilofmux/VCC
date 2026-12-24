@@ -140,7 +140,7 @@ struct GimeGpu
 	void NextPictureLines(int count)
 	{
 		const int perRow = LinesperRow > 1 ? LinesperRow : 1;
-		const int left = RowLine + 1 < perRow ? perRow - RowLine : 1;	// in this row
+		const int left = (int)RowLine + 1 < perRow ? perRow - (int)RowLine : 1;	// in this row
 		if (count < left)
 		{
 			RowLine += count;
