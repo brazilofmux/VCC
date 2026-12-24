@@ -1208,6 +1208,15 @@ _inline void CPUCycle(double NanosToRun)
 		eventHeap.AdvanceTime(nanosToConsume);
 		if (hitsDeadline)
 			eventHeap.FireExpired(0);
+
+		// The debugger stopped the CPU inside the slice, at a breakpoint or
+		// after a step. Time stops with it: the rest of the slice would be
+		// handed to it again and again.
+		if (EmuState.Debugger.IsHalted())
+		{
+			NanosThisLine = 0;
+			break;
+		}
 	}
 
 	EmuState.Debugger.TraceEmulatorCycle(VCC::TraceEvent::EmulatorCycle, 20, 0, 0, 0, emulationCycles, emulationDrift);

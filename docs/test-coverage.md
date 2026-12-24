@@ -90,7 +90,7 @@ system loads from the hard disk. It does not cover booting from floppy.
 | Part | | Checked by | Judge |
 |---|---|---|---|
 | Games and demos | — | Craig keeps a pass list upstream | Craig's list |
-| Debugger | ○ | the debug server on Windows | |
+| Debugger | ◐ | `breakpt`: stop, step and go on; the windows and the debug server on Windows by hand | |
 | Settings | — | | |
 | Mac arm64 JIT, interpreter | ● | the whole suite | |
 | x64 JIT | ● | Windows: `smoke`, `becker`, `journal`; the rest by hand | |

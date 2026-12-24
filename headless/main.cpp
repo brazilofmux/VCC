@@ -93,6 +93,29 @@ static void DumpTextScreen()
 	std::printf("+--------------------------------+\n");
 }
 
+// VCC_BREAK=<hex address>: from frame VCC_BREAK_FRAME on, stop there, print
+// where the CPU stopped, step three times and go on. Twice, for tests/breakpt.sh.
+static void DebugBreakpoint(int frame)
+{
+	static const char* const address = getenv("VCC_BREAK");
+	static const int from = getenv("VCC_BREAK_FRAME") ? atoi(getenv("VCC_BREAK_FRAME")) : 0;
+	static int stops = 0;
+	if (!address || frame < from)
+		return;
+	VCC::Debugger::Debugger& debugger = EmuState.Debugger;
+	if (frame == from)
+		debugger.SetBreakpoints({ (unsigned short)strtol(address, nullptr, 16) });
+	debugger.Update();
+	if (!debugger.IsHalted())
+		return;
+	if (stops < 8)
+		printf("BREAK %04X\n", CPUGetState().PC);
+	if (++stops % 4)
+		debugger.QueueStep();
+	else
+		debugger.QueueRun();
+}
+
 int main(int argc, char** argv)
 {
 	// No ROM argument: leave the override empty so the shell falls back
@@ -152,6 +175,7 @@ int main(int argc, char** argv)
 			HeadlessTypeText(type_text);
 		HeadlessKeyboardTick();
 		{ LARGE_INTEGER now; RenderFrame(&EmuState, now); }
+		DebugBreakpoint(i);
 		emulated += 1 / CoCoFrameRate();
 		if (log_pc && (i % 60) == 0 && CPUGetState)
 		{
