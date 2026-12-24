@@ -116,6 +116,8 @@ static uint32_t g_off_nat65 = 0;
 static uint32_t g_off_nat64 = 0;
 static uint32_t g_off_scratch16 = 0;
 static uint32_t g_off_nat76 = 0;
+static uint32_t g_off_nat75 = 0;
+static uint32_t g_off_nat10 = 0;
 // RAM fast path (bank tables + watch bitmap); see EmitMemRead8FP.
 static bool g_fastmem = false;
 static int64_t  g_off_pending = -1;   // packed pending quadword in cpu_state
@@ -194,6 +196,8 @@ void Init(const CpuAddrs& addrs, const InlineableHandlers& handlers)
         g_off_nat65 = (uint32_t)((uint8_t*)g_addrs.nat_cycles_65 - base);
         g_off_nat64 = (uint32_t)((uint8_t*)g_addrs.nat_cycles_64 - base);
         g_off_nat76 = (uint32_t)((uint8_t*)g_addrs.nat_cycles_76 - base);
+        g_off_nat75 = (uint32_t)((uint8_t*)g_addrs.nat_cycles_75 - base);
+        g_off_nat10 = (uint32_t)((uint8_t*)g_addrs.nat_cycles_10 - base);
         g_off_scratch16 = (uint32_t)((uint8_t*)g_addrs.jit_scratch16 - base);
         g_fastmem = g_addrs.fastmem_read_banks != nullptr &&
                     g_addrs.fastmem_write_banks != nullptr &&
@@ -1282,20 +1286,22 @@ static void EmitInlineBranch(emit_t& e, const DecodedInst& insn,
     EmitBranchPredicate(e, desc.pred);
 
     // W2 = PC to store, W3 = cycles (long branches cost one more when
-    // taken). Select via a forward branch over the reassignment.
+    // taken, but not in native mode). Select via a forward branch over the reassignment.
     const uint16_t pc_if_zero    = desc.taken_when_zero ? taken_pc : fall_pc;
     const uint16_t pc_if_nonzero = desc.taken_when_zero ? fall_pc : taken_pc;
-    const uint32_t cyc_if_zero    = desc.is_long ? (desc.taken_when_zero ? 6u : 5u) : 3u;
-    const uint32_t cyc_if_nonzero = desc.is_long ? (desc.taken_when_zero ? 5u : 6u) : 3u;
+    const auto LongCycles = [&e](bool taken) {      // one instruction
+        if (taken) emit_ldrb_imm(&e, A64_W3, A64_W19, g_off_nat65);
+        else       emit_movz_w32(&e, A64_W3, 5, 0);
+    };
 
     emit_movz_w32(&e, A64_W2, pc_if_zero, 0);
     if (desc.is_long)
-        emit_movz_w32(&e, A64_W3, cyc_if_zero, 0);
+        LongCycles(desc.taken_when_zero);
     // skip the nonzero-case reassignment when W1 == 0
     emit_cbz_w32(&e, A64_W1, desc.is_long ? 12 : 8);
     emit_movz_w32(&e, A64_W2, pc_if_nonzero, 0);
     if (desc.is_long)
-        emit_movz_w32(&e, A64_W3, cyc_if_nonzero, 0);
+        LongCycles(!desc.taken_when_zero);
 
     emit_strh_imm(&e, A64_W2, A64_W19, g_off_pc);
     if (desc.is_long)
@@ -1946,7 +1952,7 @@ static bool TryEmitInline(emit_t& e, const DecodedInst& insn, uint8_t mask)
     if (h == g_inlines.ldx_m)  { EmitInlineLd16Imm(e, insn, g_off_x, 3, 0, mask); return true; }
     if (h == g_inlines.ldu_m)  { EmitInlineLd16Imm(e, insn, g_off_u, 3, 0, mask); return true; }
     if (h == g_inlines.lds_i)  { EmitInlineLd16Imm(e, insn, g_off_s, 4, 0, mask); return true; }
-    if (h == g_inlines.ldy_m)  { EmitInlineLd16Imm(e, insn, g_off_y, -1, g_off_nat54, mask); return true; }
+    if (h == g_inlines.ldy_m)  { EmitInlineLd16Imm(e, insn, g_off_y, 4, 0, mask); return true; }
     if (h == g_inlines.clra_i) { EmitInlineClr8   (e, g_off_a, mask); return true; }
     if (h == g_inlines.clrb_i) { EmitInlineClr8   (e, g_off_b, mask); return true; }
     if (h == g_inlines.lda_d)  { EmitInlineLd8Mem (e, insn, g_off_a, true,  mask); return true; }
@@ -2055,7 +2061,7 @@ static bool TryEmitInline(emit_t& e, const DecodedInst& insn, uint8_t mask)
         if (h == g_inlines.addd_d) { EmitInlineArith16(e, insn, g_off_d, A16_ADD, MM_DP,  g_off_nat64, mask); return true; }
         if (h == g_inlines.addd_x && ea_ok)
                                    { EmitInlineArith16(e, insn, g_off_d, A16_ADD, MM_IDX, g_off_nat65, mask); return true; }
-        if (h == g_inlines.addd_e) { EmitInlineArith16(e, insn, g_off_d, A16_ADD, MM_EXT, g_off_nat76, mask); return true; }
+        if (h == g_inlines.addd_e) { EmitInlineArith16(e, insn, g_off_d, A16_ADD, MM_EXT, g_off_nat75, mask); return true; }
         if (h == g_inlines.subd_m) { EmitInlineArith16(e, insn, g_off_d, A16_SUB, -1,     g_off_nat43, mask); return true; }
         if (h == g_inlines.subd_x && ea_ok)
                                    { EmitInlineArith16(e, insn, g_off_d, A16_SUB, MM_IDX, g_off_nat65, mask); return true; }
@@ -2350,7 +2356,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
         uint32_t branch_at;   // offset of the branch insn to patch
         uint8_t  kind;
         uint16_t exit_pc;     // PC to store on exit (kinds 0/1/3)
-        uint32_t extra_cycles;// exit-minus-recorded cycle delta (long branches)
+        bool     long_taken;  // the exit is a long branch taken
     };
     GuardExit guard_exits[BlockCache::MAX_BLOCK_INSNS * 2];   // direction + pending per guard
     int num_guard_exits = 0;
@@ -2417,11 +2423,8 @@ NativeEntry EmitBlock(const CachedBlock& slot)
                 else
                 {
                     EmitBranchPredicate(e, bdesc.pred);
-                    // Recorded-path cycles now; the exit snippet adds
-                    // the delta (long branches: taken costs one more).
-                    const uint32_t cont_cyc = bdesc.is_long ? (taken_dir ? 6u : 5u) : 3u;
-                    const uint32_t exit_cyc = bdesc.is_long ? (taken_dir ? 5u : 6u) : 3u;
-                    EmitCyclesConst(e, cont_cyc);
+                    // Whichever path takes a long branch adds its extra.
+                    EmitCyclesConst(e, bdesc.is_long ? 5u : 3u);
                     // Exit when the runtime outcome is NOT the recorded
                     // direction: for fall-recordings that's "taken", for
                     // taken-recordings it's "not taken" - which flips
@@ -2430,11 +2433,13 @@ NativeEntry EmitBlock(const CachedBlock& slot)
                                                         : bdesc.taken_when_zero;
                     guard_exits[num_guard_exits++] = {
                         e.offset, (uint8_t)(exit_on_zero ? 0 : 1), exit_pc,
-                        (exit_cyc > cont_cyc) ? exit_cyc - cont_cyc : 0u };
+                        bdesc.is_long && !taken_dir };
                     if (exit_on_zero)
                         emit_cbz_w32(&e, A64_W1, 0);
                     else
                         emit_cbnz_w32(&e, A64_W1, 0);
+                    if (bdesc.is_long && taken_dir)
+                        EmitCyclesRuntime(e, g_off_nat10);
                 }
                 // Loop back-edge (taken direction): bound interrupt
                 // latency to one loop iteration - if the dispatcher
@@ -2445,7 +2450,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
                 {
                     emit_ldrb_imm(&e, A64_W12, A64_W19, (uint32_t)g_off_pending);
                     guard_exits[num_guard_exits++] = {
-                        e.offset, 3, cont_pc, 0u };
+                        e.offset, 3, cont_pc, false };
                     emit_cbnz_w32(&e, A64_W12, 0);
                 }
                 local_pc = cont_pc;
@@ -2470,7 +2475,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
             emit_ldrh_imm(&e, A64_W2, A64_W19, g_off_pc);
             emit_movz_w32(&e, A64_W3, cont_pc, 0);
             emit_cmp_w32_w32(&e, A64_W2, A64_W3);
-            guard_exits[num_guard_exits++] = { e.offset, 2, 0, 0u };
+            guard_exits[num_guard_exits++] = { e.offset, 2, 0, false };
             emit_b_cond(&e, A64_COND_NE, 0);
             local_pc = cont_pc;
             pc_dirty = false;
@@ -2575,8 +2580,8 @@ NativeEntry EmitBlock(const CachedBlock& slot)
             target = e.offset;
             emit_movz_w32(&e, A64_W2, ge.exit_pc, 0);
             emit_strh_imm(&e, A64_W2, A64_W19, g_off_pc);
-            if (ge.extra_cycles != 0)
-                emit_add_w32_imm(&e, A64_W21, A64_W21, ge.extra_cycles);
+            if (ge.long_taken)
+                EmitCyclesRuntime(e, g_off_nat10);
             emit_ldp_x64_off(&e, A64_W19, A64_W20, A64_SP, 16);
             emit_ldp_x64_post(&e, A64_W29, A64_W30, A64_SP, 32);
             if (g_chain_stub != nullptr)

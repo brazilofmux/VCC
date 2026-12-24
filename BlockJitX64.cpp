@@ -164,9 +164,10 @@ static int32_t g_off_nat54 = 0;
 static int32_t g_off_nat32 = 0;
 static int32_t g_off_nat53 = 0;
 static int32_t g_off_nat65 = 0;
-static int32_t g_off_nat51 = 0;
 static int32_t g_off_nat64 = 0;
 static int32_t g_off_nat76 = 0;
+static int32_t g_off_nat75 = 0;
+static int32_t g_off_nat10 = 0;
 static int32_t g_off_nat87 = 0;
 static int64_t g_off_pending = -1;   // ChainBreak byte in cpu_state
 
@@ -237,9 +238,10 @@ void Init(const CpuAddrs& addrs, const InlineableHandlers& handlers)
         g_off_nat32 = (int32_t)((uint8_t*)g_addrs.nat_cycles_32 - base);
         g_off_nat53 = (int32_t)((uint8_t*)g_addrs.nat_cycles_53 - base);
         g_off_nat65 = (int32_t)((uint8_t*)g_addrs.nat_cycles_65 - base);
-        g_off_nat51 = (int32_t)((uint8_t*)g_addrs.nat_cycles_51 - base);
         g_off_nat64 = (int32_t)((uint8_t*)g_addrs.nat_cycles_64 - base);
         g_off_nat76 = (int32_t)((uint8_t*)g_addrs.nat_cycles_76 - base);
+        g_off_nat75 = (int32_t)((uint8_t*)g_addrs.nat_cycles_75 - base);
+        g_off_nat10 = (int32_t)((uint8_t*)g_addrs.nat_cycles_10 - base);
         g_off_nat87 = (int32_t)((uint8_t*)g_addrs.nat_cycles_87 - base);
         g_off_pending = (g_addrs.chain_break != nullptr)
             ? (int64_t)((uint8_t*)g_addrs.chain_break - base) : -1;
@@ -1362,7 +1364,7 @@ static void EmitInlineJmpE(emit_t& e, const DecodedInst& insn)
     EmitCyclesRuntime(e, g_off_nat43);
 }
 
-// RTS: PC = read16(S), S += 2, NatEmuCycles51. The handler reads both
+// RTS: PC = read16(S), S += 2, NatEmuCycles54. The handler reads both
 // bytes at the OLD S (msb first), which the captured R9 preserves.
 static void EmitInlineRts(emit_t& e)
 {
@@ -1372,7 +1374,7 @@ static void EmitInlineRts(emit_t& e)
     emit_store16(&e, X64_RAX, R_STATE, g_off_s);
     EmitMemRead16(e);
     emit_store16(&e, X64_RAX, R_STATE, g_off_pc);
-    EmitCyclesRuntime(e, g_off_nat51);
+    EmitCyclesRuntime(e, g_off_nat54);
 }
 
 // Shared push-return-address sequence for BSR/JSR: S -= 2, then
@@ -1507,7 +1509,8 @@ static void EmitBranchPredicate(emit_t& e, BranchPred pred)
 
 // fall_pc is local_pc after this instruction; the taken target comes
 // from the pre-decoded signed offset. Stores PC (both paths) and adds
-// the exact handler cycle cost (long branches cost one more when taken).
+// the exact handler cycle cost (long branches cost one more when taken,
+// but not in native mode).
 static void EmitInlineBranch(emit_t& e, const DecodedInst& insn,
                              const BranchDesc& desc, uint16_t fall_pc)
 {
@@ -1530,8 +1533,6 @@ static void EmitInlineBranch(emit_t& e, const DecodedInst& insn,
 
     const uint16_t pc_if_zero    = desc.taken_when_zero ? taken_pc : fall_pc;
     const uint16_t pc_if_nonzero = desc.taken_when_zero ? fall_pc : taken_pc;
-    const uint32_t cyc_if_zero    = desc.is_long ? (desc.taken_when_zero ? 6u : 5u) : 3u;
-    const uint32_t cyc_if_nonzero = desc.is_long ? (desc.taken_when_zero ? 5u : 6u) : 3u;
 
     emit_mov_r32_imm32(&e, X64_RCX, pc_if_zero);
     emit_mov_r32_imm32(&e, X64_RDX, pc_if_nonzero);
@@ -1540,9 +1541,10 @@ static void EmitInlineBranch(emit_t& e, const DecodedInst& insn,
     emit_store16(&e, X64_RCX, R_STATE, g_off_pc);
     if (desc.is_long)
     {
-        emit_mov_r32_imm32(&e, X64_R8,  cyc_if_zero);
-        emit_mov_r32_imm32(&e, X64_R10, cyc_if_nonzero);
-        emit_cmovcc(&e, X64_CC_NE, X64_R8, X64_R10);
+        // Neither load changes the flags.
+        emit_load8u(&e, X64_R8, R_STATE, g_off_nat65);
+        emit_mov_r32_imm32(&e, X64_R10, 5);
+        emit_cmovcc(&e, desc.taken_when_zero ? X64_CC_NE : X64_CC_E, X64_R8, X64_R10);
         emit_add_rr(&e, R_CYC, X64_R8);
     }
     else
@@ -1812,7 +1814,7 @@ static bool TryEmitInline(emit_t& e, const DecodedInst& insn, uint8_t mask)
     if (h == g_inlines.ldx_m)  { EmitInlineLd16Imm(e, insn, g_off_x, 3, 0, mask); return true; }
     if (h == g_inlines.ldu_m)  { EmitInlineLd16Imm(e, insn, g_off_u, 3, 0, mask); return true; }
     if (h == g_inlines.lds_i)  { EmitInlineLd16Imm(e, insn, g_off_s, 4, 0, mask); return true; }
-    if (h == g_inlines.ldy_m)  { EmitInlineLd16Imm(e, insn, g_off_y, -1, g_off_nat54, mask); return true; }
+    if (h == g_inlines.ldy_m)  { EmitInlineLd16Imm(e, insn, g_off_y, 4, 0, mask); return true; }
     if (h == g_inlines.clra_i) { EmitInlineClr8   (e, g_off_a, mask); return true; }
     if (h == g_inlines.clrb_i) { EmitInlineClr8   (e, g_off_b, mask); return true; }
     if (h == g_inlines.lda_d)  { EmitInlineLd8Mem (e, insn, g_off_a, true,  mask); return true; }
@@ -1911,7 +1913,7 @@ static bool TryEmitInline(emit_t& e, const DecodedInst& insn, uint8_t mask)
     if (h == g_inlines.addd_d) { EmitInlineArith16(e, insn, g_off_d, X64_ALU_ADD, MM_DP,  -1, g_off_nat64, mask); return true; }
     if (h == g_inlines.addd_x && EAModeSupported(insn.ea_info))
                                { EmitInlineArith16(e, insn, g_off_d, X64_ALU_ADD, MM_IDX, -1, g_off_nat65, mask); return true; }
-    if (h == g_inlines.addd_e) { EmitInlineArith16(e, insn, g_off_d, X64_ALU_ADD, MM_EXT, -1, g_off_nat76, mask); return true; }
+    if (h == g_inlines.addd_e) { EmitInlineArith16(e, insn, g_off_d, X64_ALU_ADD, MM_EXT, -1, g_off_nat75, mask); return true; }
     if (h == g_inlines.subd_m) { EmitInlineArith16(e, insn, g_off_d, X64_ALU_SUB, -1,     -1, g_off_nat43, mask); return true; }
     if (h == g_inlines.subd_x && EAModeSupported(insn.ea_info))
                                { EmitInlineArith16(e, insn, g_off_d, X64_ALU_SUB, MM_IDX, -1, g_off_nat65, mask); return true; }
@@ -2166,7 +2168,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
         uint32_t field_at;    // offset of the rel32 field to patch
         uint8_t  kind;
         uint16_t exit_pc;     // PC to store on exit (kinds 0/1/3)
-        uint32_t extra_cycles;// exit-minus-recorded cycle delta (long branches)
+        bool     long_taken;  // the exit is a long branch taken
     };
     GuardExit guard_exits[BlockCache::MAX_BLOCK_INSNS * 2];
     int num_guard_exits = 0;
@@ -2227,9 +2229,8 @@ NativeEntry EmitBlock(const CachedBlock& slot)
                 else
                 {
                     EmitBranchPredicate(e, bdesc.pred);
-                    const uint32_t cont_cyc = bdesc.is_long ? (taken_dir ? 6u : 5u) : 3u;
-                    const uint32_t exit_cyc = bdesc.is_long ? (taken_dir ? 5u : 6u) : 3u;
-                    EmitCyclesConst(e, cont_cyc);
+                    // Whichever path takes a long branch adds its extra.
+                    EmitCyclesConst(e, bdesc.is_long ? 5u : 3u);
                     // Exit when the runtime outcome is NOT the recorded
                     // direction.
                     const bool exit_on_zero = taken_dir ? !bdesc.taken_when_zero
@@ -2238,7 +2239,9 @@ NativeEntry EmitBlock(const CachedBlock& slot)
                     emit_jcc_rel32(&e, exit_on_zero ? X64_CC_E : X64_CC_NE, 0);
                     guard_exits[num_guard_exits++] = {
                         emit_pos(&e) - 4, (uint8_t)(exit_on_zero ? 0 : 1), exit_pc,
-                        (exit_cyc > cont_cyc) ? exit_cyc - cont_cyc : 0u };
+                        bdesc.is_long && !taken_dir };
+                    if (bdesc.is_long && taken_dir)
+                        EmitCyclesRuntime(e, g_off_nat10);
                 }
                 // Loop back-edge (taken direction): bound interrupt
                 // latency to one loop iteration via the ChainBreak byte.
@@ -2248,7 +2251,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
                                        (int32_t)g_off_pending, 0);
                     emit_jcc_rel32(&e, X64_CC_NE, 0);
                     guard_exits[num_guard_exits++] = {
-                        emit_pos(&e) - 4, 3, cont_pc, 0u };
+                        emit_pos(&e) - 4, 3, cont_pc, false };
                 }
                 local_pc = cont_pc;
                 pc_dirty = true;    // recorded-path PC still deferred
@@ -2272,7 +2275,7 @@ NativeEntry EmitBlock(const CachedBlock& slot)
             emit_load16u(&e, X64_RAX, R_STATE, g_off_pc);
             emit_cmp_r_imm(&e, X64_RAX, cont_pc);
             emit_jcc_rel32(&e, X64_CC_NE, 0);
-            guard_exits[num_guard_exits++] = { emit_pos(&e) - 4, 2, 0, 0u };
+            guard_exits[num_guard_exits++] = { emit_pos(&e) - 4, 2, 0, false };
             local_pc = cont_pc;
             pc_dirty = false;
             ++g_insns_called;
@@ -2399,8 +2402,8 @@ NativeEntry EmitBlock(const CachedBlock& slot)
         {
             target = emit_pos(&e);
             emit_mov_mem16_imm16(&e, R_STATE, g_off_pc, ge.exit_pc);
-            if (ge.extra_cycles != 0)
-                emit_add_r_imm(&e, R_CYC, (int32_t)ge.extra_cycles);
+            if (ge.long_taken)
+                EmitCyclesRuntime(e, g_off_nat10);
             emit_add_rsp_imm8(&e, kThunkFrame);
             if (g_chain_stub != nullptr)
                 emit_jmp_rel32(&e, (int32_t)(g_chain_stub - (entry + emit_pos(&e) + 5)));

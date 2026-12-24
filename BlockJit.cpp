@@ -966,7 +966,7 @@ static bool TryEmitInline(uint8_t*& p, const DecodedInst& insn, uint8_t flag_mas
     if (h == g_inlines.ldx_m)  { EmitInlineLd16ImmConstCycles  (p, insn, g_addrs.x, 3,                    flag_mask); return true; }
     if (h == g_inlines.ldu_m)  { EmitInlineLd16ImmConstCycles  (p, insn, g_addrs.u, 3,                    flag_mask); return true; }
     if (h == g_inlines.lds_i)  { EmitInlineLd16ImmConstCycles  (p, insn, g_addrs.s, 4,                    flag_mask); return true; }
-    if (h == g_inlines.ldy_m)  { EmitInlineLd16ImmRuntimeCycles(p, insn, g_addrs.y, g_addrs.nat_cycles_54,flag_mask); return true; }
+    if (h == g_inlines.ldy_m)  { EmitInlineLd16ImmConstCycles  (p, insn, g_addrs.y, 4,                    flag_mask); return true; }
     if (h == g_inlines.clra_i) { EmitInlineClr8                (p, g_addrs.a,                             flag_mask); return true; }
     if (h == g_inlines.clrb_i) { EmitInlineClr8                (p, g_addrs.b,                             flag_mask); return true; }
     if (h == g_inlines.lda_d)  { EmitInlineLd8Dp               (p, insn, g_addrs.a,                       flag_mask); return true; }

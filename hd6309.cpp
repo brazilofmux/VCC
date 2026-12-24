@@ -99,10 +99,11 @@ static inline unsigned short CalcEA_PreDecoded(const DecodedInst* inst);
 #define M3635	17
 #define M3029	18
 #define M2827	19
-#define M3726	20
+#define M3736	20
 #define M3130	21
 #define M42 22
 #define M53 23
+#define M10 24
 
 typedef union
 {
@@ -179,7 +180,7 @@ struct Hd6309State
 	unsigned char NatEmuCycles3635 = 36;
 	unsigned char NatEmuCycles3029 = 30;
 	unsigned char NatEmuCycles2827 = 28;
-	unsigned char NatEmuCycles3726 = 37;
+	unsigned char NatEmuCycles3736 = 37;
 	unsigned char NatEmuCycles3130 = 31;
 	unsigned char NatEmuCycles42 = 4;
 	unsigned char NatEmuCycles53 = 5;
@@ -210,6 +211,7 @@ struct Hd6309State
 	uint16_t      JitScratch16 = 0;
 	// How far a block may run past ChainCycleFor in this slice.
 	int           ChainSlack = 0;
+	unsigned char NatEmuCycles10 = 1;	// a long branch taken
 };
 
 static Hd6309State cpu_state;
@@ -402,10 +404,11 @@ static unsigned char& NatEmuCycles2726 = cpu_state.NatEmuCycles2726;
 static unsigned char& NatEmuCycles3635 = cpu_state.NatEmuCycles3635;
 static unsigned char& NatEmuCycles3029 = cpu_state.NatEmuCycles3029;
 static unsigned char& NatEmuCycles2827 = cpu_state.NatEmuCycles2827;
-static unsigned char& NatEmuCycles3726 = cpu_state.NatEmuCycles3726;
+static unsigned char& NatEmuCycles3736 = cpu_state.NatEmuCycles3736;
 static unsigned char& NatEmuCycles3130 = cpu_state.NatEmuCycles3130;
 static unsigned char& NatEmuCycles42   = cpu_state.NatEmuCycles42;
 static unsigned char& NatEmuCycles53   = cpu_state.NatEmuCycles53;
+static unsigned char& NatEmuCycles10   = cpu_state.NatEmuCycles10;
 
 static unsigned char *NatEmuCycles[] =
 {
@@ -429,10 +432,11 @@ static unsigned char *NatEmuCycles[] =
 	&NatEmuCycles3635,
 	&NatEmuCycles3029,
 	&NatEmuCycles2827,
-	&NatEmuCycles3726,
+	&NatEmuCycles3736,
 	&NatEmuCycles3130,
 	&NatEmuCycles42,
-	&NatEmuCycles53
+	&NatEmuCycles53,
+	&NatEmuCycles10
 };
 
 static unsigned char& HaltedInsPending = cpu_state.ChainHaltedPending;
@@ -953,7 +957,8 @@ void HD6309Init()
 		addrs.fastmem_write_banks  = gJitWriteBanks;
 		addrs.fastmem_watch_bitmap = blockCache.PageBitmapAddr();
 		addrs.jit_scratch16        = &cpu_state.JitScratch16;
-		addrs.nat_cycles_51 = &NatEmuCycles51;
+		addrs.nat_cycles_10 = &NatEmuCycles10;
+		addrs.nat_cycles_75 = &NatEmuCycles75;
 		addrs.nat_cycles_64 = &NatEmuCycles64;
 		addrs.nat_cycles_76 = &NatEmuCycles76;
 		addrs.nat_cycles_87 = &NatEmuCycles87;
@@ -1170,14 +1175,16 @@ void HD6309Init()
 	InsCycles[1][M3029]=29;	
 	InsCycles[0][M2827]=28;	//28-27
 	InsCycles[1][M2827]=27;	
-	InsCycles[0][M3726]=37;	//37-26
-	InsCycles[1][M3726]=26;		
+	InsCycles[0][M3736]=37;	//37-36
+	InsCycles[1][M3736]=36;
 	InsCycles[0][M3130]=31;	//31-30
 	InsCycles[1][M3130]=30;		
 	InsCycles[0][M42]=4;	//4-2
 	InsCycles[1][M42]=2;		
 	InsCycles[0][M53]=5;	//5-3
 	InsCycles[1][M53]=3;		
+	InsCycles[0][M10]=1;	//1-0
+	InsCycles[1][M10]=0;
 	//SetNatEmuStat(1);
 	cc[I]=1;
 	cc[F]=1;
@@ -1487,7 +1494,7 @@ void LBeq_R(const DecodedInst* inst)
 	if (cc[Z])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1504,7 +1511,7 @@ void LBhi_R(const DecodedInst* inst)
 	if  (!(cc[C] | cc[Z]))
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1515,7 +1522,7 @@ void LBls_R(const DecodedInst* inst)
 	if (cc[C] | cc[Z])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1526,9 +1533,9 @@ void LBhs_R(const DecodedInst* inst)
 	if (!cc[C])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
-	CycleCounter+=6;
+	CycleCounter += 5;
 }
 
 void LBcs_R(const DecodedInst* inst)
@@ -1537,7 +1544,7 @@ void LBcs_R(const DecodedInst* inst)
 	if (cc[C])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1548,7 +1555,7 @@ void LBne_R(const DecodedInst* inst)
 	if (!cc[Z])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1559,7 +1566,7 @@ void LBvc_R(const DecodedInst* inst)
 	if ( !cc[V])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1570,7 +1577,7 @@ void LBvs_R(const DecodedInst* inst)
 	if ( cc[V])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1581,7 +1588,7 @@ void LBpl_R(const DecodedInst* inst)
 if (!cc[N])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1592,7 +1599,7 @@ void LBmi_R(const DecodedInst* inst)
 if ( cc[N])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1603,7 +1610,7 @@ void LBge_R(const DecodedInst* inst)
 	if (! (cc[N] ^ cc[V]))
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1614,7 +1621,7 @@ void LBlt_R(const DecodedInst* inst)
 	if ( cc[V] ^ cc[N])
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1625,7 +1632,7 @@ void LBgt_R(const DecodedInst* inst)
 	if ( !( cc[Z] | (cc[N]^cc[V] ) ))
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -1636,7 +1643,7 @@ void LBle_R(const DecodedInst* inst)
 	if ( cc[Z] | (cc[N]^cc[V]) )
 	{
 		PC_REG += *spostword;
-		CycleCounter+=1;
+		CycleCounter += NatEmuCycles10;
 	}
 	CycleCounter+=5;
 }
@@ -2483,7 +2490,7 @@ void Ldw_M(const DecodedInst* inst)
 	cc[Z] = ZTEST(W_REG);
 	cc[N] = NTEST16(W_REG);
 	cc[V] = 0;
-	CycleCounter+=NatEmuCycles54;
+	CycleCounter += 4;
 }
 
 void Eord_M(const DecodedInst* inst)
@@ -2546,7 +2553,7 @@ void Ldy_M(const DecodedInst* inst)
 	cc[Z] = ZTEST(Y_REG);
 	cc[N] = NTEST16(Y_REG);
 	cc[V] = 0;
-	CycleCounter+=NatEmuCycles54;
+	CycleCounter += 4;
 }
 
 void Subw_D(const DecodedInst* inst)
@@ -3629,7 +3636,7 @@ void Decf_I(const DecodedInst* inst)
 	cc[Z] = ZTEST(F_REG);
 	cc[N] = NTEST8(F_REG);
 	cc[V] = F_REG==0x7F;
-	CycleCounter+=NatEmuCycles21;
+	CycleCounter += NatEmuCycles32;
 }
 
 void Incf_I(const DecodedInst* inst)
@@ -3934,7 +3941,7 @@ void Divd_D(const DecodedInst* inst)
 		cc[V] = 0;
 	}
 	cc[C] = B_REG & 1;
-	CycleCounter+=27;
+	CycleCounter += NatEmuCycles2726;
 }
 
 void Divq_D(const DecodedInst* inst)
@@ -4126,7 +4133,7 @@ void Divq_X(const DecodedInst* inst)
     cc[N] = 0;
     cc[Z] = 0;
     cc[C] = 0;
-    CycleCounter += NatEmuCycles3635 - 21;
+    CycleCounter += 36 - 21;
     return;
   }
 
@@ -4144,7 +4151,7 @@ void Divq_X(const DecodedInst* inst)
     cc[V] = 0;
   }
   cc[C] = B_REG & 1;
-  CycleCounter += NatEmuCycles3635;
+  CycleCounter += 36;
 }
 
 void Muld_X(const DecodedInst* inst)
@@ -4272,7 +4279,7 @@ void Divd_E(const DecodedInst* inst)
     cc[V] = 0;
   }
   cc[C] = B_REG & 1;
-  CycleCounter += 25;
+  CycleCounter += NatEmuCycles2827;
 }
 
 void Divq_E(const DecodedInst* inst)
@@ -4295,7 +4302,7 @@ void Divq_E(const DecodedInst* inst)
     cc[N] = 0;
     cc[Z] = 0;
     cc[C] = 0;
-    CycleCounter += NatEmuCycles3635 - 21;
+    CycleCounter += NatEmuCycles3736 - 21;
     return;
   }
 
@@ -4313,7 +4320,7 @@ void Divq_E(const DecodedInst* inst)
     cc[V] = 0;
   }
   cc[C] = B_REG & 1;
-  CycleCounter += NatEmuCycles3635;
+  CycleCounter += NatEmuCycles3736;
 }
 
 void Muld_E(const DecodedInst* inst)
@@ -5099,7 +5106,7 @@ void Rts_I(const DecodedInst* inst)
 	const unsigned short oPC_REG = PC_REG;
 	pc.B.msb=MemRead8(S_REG++);
 	pc.B.lsb=MemRead8(S_REG++);
-	CycleCounter+=NatEmuCycles51;
+	CycleCounter += NatEmuCycles54;
 	IDEBUG(Return(PC_REG, oPC_REG));
 }
 
@@ -5466,7 +5473,7 @@ void Oim_X(const DecodedInst* inst)
 	cc[N] = NTEST8(postbyte);
 	cc[Z] = ZTEST(postbyte);
 	cc[V] = 0;
-	CycleCounter+=6;
+	CycleCounter += 7;
 }
 
 void Aim_X(const DecodedInst* inst)
@@ -5486,7 +5493,7 @@ void Aim_X(const DecodedInst* inst)
 	cc[N] = NTEST8(postbyte);
 	cc[Z] = ZTEST(postbyte);
 	cc[V] = 0;
-	CycleCounter+=6;
+	CycleCounter += 7;
 }
 
 void Com_X(const DecodedInst* inst)
@@ -7111,7 +7118,7 @@ void Addd_E(const DecodedInst* inst)
 	D_REG = temp32;
 	cc[Z] = ZTEST(D_REG);
 	cc[N] = NTEST16(D_REG);
-	CycleCounter+=NatEmuCycles76;
+	CycleCounter += NatEmuCycles75;
 }
 
 void Andb_E(const DecodedInst* inst)
@@ -9226,7 +9233,7 @@ void setmd (unsigned char binmd)
 	for (bit=0;bit<=1;bit++)
 		md[bit]=!!(binmd & (1<<bit));
 
-	for(short i = 0 ; i < 24 ; i++)
+	for(short i = 0 ; i < 25 ; i++)
 	{
 		*NatEmuCycles[i] = InsCycles[md[NATIVE6309]][i];
 	}

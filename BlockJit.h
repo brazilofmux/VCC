@@ -78,7 +78,7 @@ namespace BlockJit
         uint8_t*  nat_cycles_21;  // NatEmuCycles21 (CLRA/CLRB, most inherent ops)
         uint8_t*  nat_cycles_31;  // NatEmuCycles31 (ABX)
         uint8_t*  nat_cycles_43;  // NatEmuCycles43 (used by *_D handlers)
-        uint8_t*  nat_cycles_54;  // NatEmuCycles54 (used by *_E handlers and LDY/LDS #imm)
+        uint8_t*  nat_cycles_54;  // NatEmuCycles54 (used by *_E handlers and RTS)
         // Memory access entrypoints used by inlined 8-bit load/store
         // handlers. The emitter bakes call rel32 targets against these
         // addresses so inline bodies can talk to the MMU without
@@ -130,9 +130,10 @@ namespace BlockJit
 
         // Runtime cycle bytes for the memory-ALU/RMW/terminator inline
         // families (x86-64 backend).
-        uint8_t*  nat_cycles_51;  // RTS
+        uint8_t*  nat_cycles_10;  // a long branch taken
+        uint8_t*  nat_cycles_75;  // ADDD ext
         uint8_t*  nat_cycles_64;  // ADDD <dp
-        uint8_t*  nat_cycles_76;  // BSR, JSR <dp/,X, ADDD ext, CMPD/CMPU ,X, ext RMW
+        uint8_t*  nat_cycles_76;  // BSR, JSR <dp/,X, CMPD/CMPU ,X, ext RMW
         uint8_t*  nat_cycles_87;  // JSR ext
     };
 
