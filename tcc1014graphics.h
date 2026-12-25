@@ -345,7 +345,7 @@ private:
 
 #if USE_GIME_LINELOG
 	// process changes up to pixel x coordinate
-	void ProcessCpuLine(unsigned int pixelx)
+	VCC_FORCEINLINE void ProcessCpuLine(unsigned int pixelx)
 	{
 #if USE_NEWTIMING
 		if (mCpuLine.Index < mCpuLine.Data.size()) ApplyCpuLine(pixelx);
