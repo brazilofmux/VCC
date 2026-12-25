@@ -1,7 +1,8 @@
 @echo off
-:: Build VCC 
+:: Build VCC. "Build.bat logging" builds it with logging.
 
 set _CL_=
+if "%1"=="logging" set _CL_=/DUSE_LOGGING
 set VCC_CONFIG=Release
 if exist "%VSINSTALLDIR%\MSBuild\Current\Bin\MSBuild.exe" (
   msbuild vcc.sln /m /p:Configuration=%VCC_CONFIG% /p:Platform=x86

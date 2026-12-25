@@ -8,7 +8,7 @@ Run builds from a VS 2022 Developer Command Prompt.
 
 - `Build.bat`: builds the `Release|x86` solution and writes artifacts under `__bin\Win32\Release`.
 - `BuildClean.bat`: cleans and rebuilds the release configuration.
-- `BuildAll.bat`: performs the standard release build, then rebuilds with `_CL_=/DUSE_LOGGING` for logging-enabled binaries.
+- `BuildAll.bat`: builds with `_CL_=/DUSE_LOGGING` to check the logging code, then performs the standard release build.
 - `msbuild Vcc.sln /m /p:Configuration=Debug /p:Platform=x86`: useful for local debugging.
 
 GitHub Actions runs `BuildAll.bat` on Windows, so keep that path working.
