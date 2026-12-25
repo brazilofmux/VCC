@@ -8470,149 +8470,23 @@ case 128+46: //Bpp=2 Sr=14
 	}
 break;
 
-case 128+47: //Bpp=2 Sr=15 4BPP Stretch=16
+case 128+47: //Bpp=2 Sr=15: 16 or 20 bytes. The GIME has no dot rate this slow:
+	// the two pixels are 8 dots wide, then 16 dots of palette 0 (Luc Dion, 1986 die)
 	curr_gmode = "gmode17";
-	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam+=2) //4bbp Stretch=16
+	for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam++)
 	{
-#if USE_GIME_LINELOG
-		ProcessCpuLine(HorzCenter + HorzBeam * 32);
-#endif
-
-		WidePixel=WideBuffer[(VidMask & ( Start+(unsigned char)(Hoffset+HorzBeam) ))>>1];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-		szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-
-		if (!ScanLines)
+		const unsigned char data=buffer[VidMask & (Start+(unsigned char)(Hoffset+HorzBeam))];
+		const unsigned char pixels[4]={ (unsigned char)(data>>4),(unsigned char)(data&15),0,0 };
+		for (int dot=0;dot<32;dot++)
 		{
-			YStride-=64;
-			YStride+=Xpitch;
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>4)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & WidePixel];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>12)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			szSurface32[YStride+=1]=Palette32Bit[ 15 & (WidePixel>>8)];
-			YStride-=Xpitch;
+#if USE_GIME_LINELOG
+			if (dot%16==0)
+				ProcessCpuLine(HorzCenter + HorzBeam * 32 + dot);
+#endif
+			const unsigned int color=Palette32Bit[pixels[dot/8]];
+			szSurface32[YStride+=1]=color;
+			if (!ScanLines)
+				szSurface32[YStride+Xpitch]=color;
 		}
 	}
 break;	
@@ -8632,7 +8506,17 @@ case 128+60: //Bpp=3 Sr=12
 case 128+61: //Bpp=3 Sr=13 
 case 128+62: //Bpp=3 Sr=14 
 case 128+63: //Bpp=3 Sr=15 
-
+	// CRES = 3 is all palette 0 (Luc Dion, both chips; 1986 die)
+	for (int dot=0;dot<640-2*HorzCenter;dot++)
+	{
+#if USE_GIME_LINELOG
+		if (dot%16==0)
+			ProcessCpuLine(HorzCenter + dot);
+#endif
+		szSurface32[YStride+=1]=Palette32Bit[0];
+		if (!ScanLines)
+			szSurface32[YStride+Xpitch]=Palette32Bit[0];
+	}
 	break;
 //	XXXXXXXXXXXXXXXXXXXXXX;
 case 192+0: //Bpp=0 Sr=0 1BPP Stretch=1
@@ -10287,7 +10171,8 @@ void GimeGpu::BeginPicture(int top, unsigned int start, unsigned char scrollReg)
 	RowLine = scroll % LinesperRow;
 	RowAddress = StartofVidram;
 	if ((CC3Vmode & 7) != 7)
-		RowAddress += (scroll / LinesperRow) * RowPitch();
+		for (unsigned int rows = scroll / LinesperRow; rows > 0; --rows)
+			NextRow();
 }
 
 void GimeGpu::SetCompatMode(unsigned char Register)

@@ -20,7 +20,10 @@ This file is part of VCC (Virtual Color Computer).
 
 #include "defines.h"
 #include "Event.h"
+#include "gimex.h"
 #include <vector>
+
+bool CoCoGime87();	// the 1987 GIME, not the 1986 (coco3.cpp)
 
 // Lines above and below the window, by height setting: it is centred on the
 // picture. The rest of the frame's geometry is in GimeTiming.h.
@@ -117,6 +120,21 @@ struct GimeGpu
 		return (HorzOffsetReg & 128) && BytesperRow <= 256 ? 256 : VPitch * ExtendedText;
 	}
 
+	// To the next row. The GIME's adder isn't exact for every length: rows of 20
+	// bytes step by 16, and a carry is lost in rows of 40 on the 1986 and one too
+	// many made in rows of 32 on the 1987, both when address bits 3-7 are 11011
+	// (dies, and Luc Dion's measurements).
+	void NextRow()
+	{
+		const unsigned int pitch = RowPitch();
+		const bool carry = (RowAddress >> 3 & 31) == 27 && !GimeXEnabled();
+		RowAddress += pitch == 20 && !GimeXEnabled() ? 16 : pitch;
+		if (carry && pitch == 40 && !CoCoGime87())
+			RowAddress -= 256;
+		if (carry && pitch == 32 && CoCoGime87())
+			RowAddress += 256;
+	}
+
 	void BeginPicture(int top, unsigned int start, unsigned char scrollReg);
 
 	// The borders need painting, on this frame and the next few.
@@ -133,7 +151,7 @@ struct GimeGpu
 			return;
 		RowLine = 0;
 		if ((CC3Vmode & 7) != 7)	// one row, repeated down the screen
-			RowAddress += RowPitch();
+			NextRow();
 	}
 
 	// The same as `count` calls of NextPictureLine.
@@ -148,7 +166,8 @@ struct GimeGpu
 		}
 		RowLine = (count - left) % perRow;
 		if ((CC3Vmode & 7) != 7)
-			RowAddress += (1 + (count - left) / perRow) * RowPitch();
+			for (int rows = 1 + (count - left) / perRow; rows > 0; --rows)
+				NextRow();
 	}
 
 	unsigned int GetYStride(int y, unsigned int pitch)
