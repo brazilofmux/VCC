@@ -31,6 +31,7 @@ This file is part of VCC (Virtual Color Computer).
 #include <vcc/util/logger.h>
 #include "math.h"
 #include <stdio.h>
+#include <algorithm>
 #include "Event.h"
 
 // Line of the font to draw on a line of 32 column text. The letters are
@@ -6617,6 +6618,51 @@ void GimeGpu::UpdateScreen24(SystemState * /*USState24*/)
 
 // BEGIN of 32 Bit render loop *****************************************************************************************
 
+#if USE_GIME_LINELOG
+// The renderers that work with colours, rather than palette registers, can't
+// draw tags.
+bool GimeGpu::CanTag() const
+{
+	return !GimeXWideMode && !((MasterMode == 192 + 1 || MasterMode == 192 + 2) && !Pmode4MonType());
+}
+
+// Registers were written, or a mode set that has its own border colour.
+void GimeGpu::NoteColors(int dot)
+{
+	// A palette register is looked up as a dot of the picture begins, up to 8
+	// of ours (1986 die).
+	const int width = (std::min)(Stretch + 1, 8);
+	for (int i = 0; i < ColorCount; i++)
+		if (ColorOf(i) != (ColorTag | i))
+		{
+			mColorChanges.push_back({ i < 16 ? dot / width * width : dot, i, ColorOf(i) });
+			ColorOf(i) = ColorTag | i;
+		}
+}
+
+void GimeGpu::ReplaceTags(const unsigned int (&before)[ColorCount], unsigned int* line, unsigned int* second)
+{
+	unsigned int colors[ColorCount];
+	std::copy_n(before, ColorCount, colors);
+	std::stable_sort(mColorChanges.begin(), mColorChanges.end(),
+		[](const ColorChange& a, const ColorChange& b) { return a.dot < b.dot; });
+	auto next = mColorChanges.begin();
+	for (int x = 0; x < 640; x++)
+	{
+		for (; next != mColorChanges.end() && next->dot <= x; ++next)
+			colors[next->which] = next->color;
+		for (unsigned int* row : { line, second })
+			if (row && (row[x] & 0xFF000000) == ColorTag)
+				row[x] = colors[row[x] & 31];
+	}
+	for (; next != mColorChanges.end(); ++next)
+		colors[next->which] = next->color;
+	for (int i = 0; i < ColorCount; i++)
+		ColorOf(i) = colors[i];
+	mColorChanges.clear();
+}
+#endif
+
 void GimeGpu::UpdateScreen32(SystemState* USState32)
 {
 #if USE_GIME_LINELOG
@@ -6626,6 +6672,14 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 	const unsigned char hoffset = Hoffset;
 	mSplitAt = -1;
 	mCanSplit = true;
+	unsigned int colors[ColorCount];
+	mTagged = mColorsLogged > 0 && CanTag();
+	if (mTagged)
+		for (int i = 0; i < ColorCount; i++)
+		{
+			colors[i] = ColorOf(i);
+			ColorOf(i) = ColorTag | i;
+		}
 #endif
 	gGimeGpu.UpdateScreen32To(USState32->RamBuffer, USState32->PTRsurface32, USState32->LineCounter, USState32->SurfacePitch, USState32->ScanLines);
 #if USE_GIME_LINELOG
@@ -6641,6 +6695,8 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 		for (auto& func : mModeUpdates)
 			func();
 		mModeUpdates.clear();
+		if (mTagged)
+			NoteColors(count);
 		mCpuLine.Pending = mCpuLine.Index < mCpuLine.Data.size();
 		Hoffset = hoffset;
 		gGimeGpu.UpdateScreen32To(USState32->RamBuffer, USState32->PTRsurface32, USState32->LineCounter, USState32->SurfacePitch, USState32->ScanLines);
@@ -6648,6 +6704,12 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 		std::copy_n(before[1], count, line + pitch);
 	}
 	mCanSplit = false;
+	if (mTagged)
+	{
+		ProcessCpuLine(640);
+		mTagged = false;
+		ReplaceTags(colors, line, USState32->ScanLines ? nullptr : line + pitch);
+	}
 #endif
 }
 
@@ -10023,7 +10085,7 @@ void GimeGpu::DrawTopBoarder32(SystemState *DTState)
 	for (x=0;x<DTState->WindowSize.w;x++)
 	{
 #if USE_GIME_LINELOG
-		ProcessCpuLine(x & (~15));
+		ProcessCpuLine(x);
 #endif
 		DTState->PTRsurface32[x +((DTState->LineCounter*2)*DTState->SurfacePitch)]=BoarderColor32;
 		if (!DTState->ScanLines)
@@ -10081,7 +10143,7 @@ void GimeGpu::DrawBottomBoarder32(SystemState *DTState)
 	while (cnt--)
 	{
 #if USE_GIME_LINELOG
-		ProcessCpuLine(x & (~15));
+		ProcessCpuLine(x);
 #endif
 
 		*p = BoarderColor32;
@@ -10264,7 +10326,7 @@ void GimeGpu::SetGimePalette(unsigned char palette,unsigned char color)
 		Palette[palette] = color & 63;
 		UpdatePaletteEntry(palette);
 	}
-	else PushLineUpdate([=]()
+	else PushColorUpdate(GimeTiming::PaletteDot, [=]()
 	{
 		Palette[palette] = color & 63;
 		UpdatePaletteEntry(palette);
@@ -10463,7 +10525,7 @@ void GimeGpu::SetGimeBoarderColor(unsigned char data)
 #if USE_GIME_LINELOG
 	if (!mImmediate)
 	{
-		PushLineUpdate(update);
+		PushColorUpdate(GimeTiming::BorderDot, update);
 		return;
 	}
 #endif
@@ -10594,7 +10656,10 @@ void GimeGpu::ApplyCpuLine(unsigned int pixelx)
 	const bool canSplit = mCanSplit && pixelx < HorzCenter + PixelsperLine * (Stretch + 1u);
 	while (mCpuLine.Index < mCpuLine.Data.size() && mCpuLine.Data[mCpuLine.Index].first < elsapsedPixelTime)
 	{
-		mCpuLine.Data[mCpuLine.Index++].second();
+		const auto& change = mCpuLine.Data[mCpuLine.Index++];
+		change.second();
+		if (mTagged)
+			NoteColors((std::max)(0, (int)floor(change.first - mLeftDraw) + 1));
 		if (canSplit && !mModeUpdates.empty())
 		{
 			mSplitAt = pixelx;
@@ -10656,6 +10721,14 @@ void GimeGpu::PushLineUpdate(UpdateFunction func)
 void GimeGpu::PushLineUpdate(UpdateFunction func)
 {
 	mCpuLine.Data.push_back({ CoCoRasterClock(), func });
+	mCpuLine.Pending = true;
+}
+
+void GimeGpu::PushColorUpdate(int dot, UpdateFunction func)
+{
+	++mColorsLogged;
+	const double at = CoCoRasterClock() + CoCoCycleClocks() / 2 + dot;
+	mCpuLine.Data.push_back({ at + mLeftDraw - 0.01, [=]() { --mColorsLogged; func(); } });
 	mCpuLine.Pending = true;
 }
 

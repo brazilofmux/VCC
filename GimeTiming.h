@@ -49,6 +49,13 @@ constexpr int RightEdge(bool wide) { return LeftEdge(wide) + (wide ? 640 : 512);
 // The left border ends one count before the picture (measured).
 constexpr int LeftBorderEnd(bool wide) { return LeftEdge(wide) - CountClocks; }
 
+// Where in a drawn line, counted in dots of 640 from the left of the window, a
+// colour written to a register shows: this long after the middle of the write's
+// CPU cycle, where E rises (the 1986 and 1987 dies, both speeds). A palette
+// register is a dot later than the border's.
+constexpr int BorderDot = -187;
+constexpr int PaletteDot = -186;
+
 // A horizontal offset counts for the line if its write ends this long before
 // the picture: one count (measured on the die).
 // The 1987 takes it 10 to 18 before.

@@ -289,6 +289,8 @@ struct GimeGpu
 
 	// push a change into the line history
 	void PushLineUpdate(UpdateFunction func);
+	// a change of colour, which shows from an exact dot on
+	void PushColorUpdate(int dot, UpdateFunction func);
 #endif
 #if USE_GIME_LINELOG && !USE_NEWTIMING
 	// log changes while lines are drawn, see coco3.cpp
@@ -442,6 +444,20 @@ private:
 	std::vector<UpdateFunction> mModeUpdates;	// waiting to be applied
 	bool mCanSplit = false;			// the line can be drawn in two modes
 	int mSplitAt = -1;				// where on the line the mode changes
+
+	// A line on which colours change is drawn with a tag for each palette
+	// register and the border in place of its colour. Then the tags are
+	// replaced from left to right.
+	static constexpr unsigned int ColorTag = 0xA5000000;
+	static constexpr int ColorCount = 17;	// the palette and the border
+	struct ColorChange { int dot, which; unsigned int color; };
+	int mColorsLogged = 0;			// colour changes in the line history
+	bool mTagged = false;
+	std::vector<ColorChange> mColorChanges;
+	unsigned int& ColorOf(int which) { return which < 16 ? Palette32Bit[which] : BoarderColor32; }
+	bool CanTag() const;
+	void NoteColors(int dot);
+	void ReplaceTags(const unsigned int (&before)[ColorCount], unsigned int* line, unsigned int* second);
 #endif
 };
 
