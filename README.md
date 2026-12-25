@@ -192,6 +192,13 @@ path on the command line:
 ~~'
 ```
 
+For floppies, the Disk BASIC 1.1 ROM must be `build/disk11.rom`. Without
+it you get plain Extended BASIC and no error.
+
+Most of the scripts in `tests/` need that ROM, `~/roms/coco3.rom`, and
+Podman with a local image `localhost/cmoc` that has CMOC, LWTOOLS and
+ToolShed in it, which assembles the test programs.
+
 ## Building the portable shells on Windows (x64)
 
 The same CMake build produces 64-bit `vcc-headless` and `vcc-sdl`

@@ -34,7 +34,7 @@ else
         if [ ! -f "$d" ]; then
             echo "dw-serve: creating $d (OS-9 formatted)"
             dir="$(dirname "$d")"
-            podman run --rm -v "$dir":/work localhost/cmoc:latest \
+            podman run --rm --user 0:0 -v "$dir":/work localhost/cmoc:latest \
                 sh -c "cd /work && os9 format -e -t35 -ss -dd -q '$(basename "$d")'"
         fi
     done

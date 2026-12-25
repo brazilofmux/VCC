@@ -8,7 +8,7 @@
 # ends is not known to the cycle.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run --headless --frames 1 tests/guest/startadr.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/startadr.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/startadr"
 run() {  # revision cpu tier mode delay
     local d="$W/$1-$2-$3-$4-$5"

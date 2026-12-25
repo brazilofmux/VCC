@@ -261,7 +261,7 @@ namespace VCC::Core
 			out[0] = '\0';
 			return;
 		}
-		std::snprintf(out, maxout, "%.*s", maxout, buf.tmp);
+		std::snprintf(out, maxout, "%.*s", (int)maxout, buf.tmp);
 	}
 
 	void PakRouter::plugin_status(char* txt, size_t len)

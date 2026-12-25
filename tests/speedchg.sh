@@ -15,7 +15,7 @@
 #     (120). Borders are painted 16 pixels at a time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run tests/guest/speedchg.asm >/dev/null 2>&1
+tools/coco-run tests/guest/speedchg.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/speedchg"
 run() {  # name cpu tier
     mkdir -p "$W/$1"; cp "$W/speedchg.dsk" "$W/$1/"; rm -f "$W/$1"/{screen.txt,shot.bmp}

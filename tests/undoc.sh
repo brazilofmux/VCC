@@ -7,7 +7,7 @@
 # Takes the program to run, build/vcc-headless if none is given.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-COCO_CPU=0 tools/coco-run --headless --frames 1 tests/guest/undoc.asm >/dev/null 2>&1
+COCO_CPU=0 tools/coco-run --headless --frames 1 tests/guest/undoc.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/undoc"; BIN="${1:-build/vcc-headless}"
 want='NEG <|591122FB407E30
 NEG < ($02)|591122FB407E30

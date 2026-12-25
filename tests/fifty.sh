@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:-build/vcc-headless}"
-tools/coco-run --headless --frames 1 tests/guest/fifty.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/fifty.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/fifty"
 want="263 43 235 314 70 262 263 70 235 314 43 235 263 70 0 281 70 262 295 70 262 319 70 262"
 run() {  # name, cpu, revision, tier, frames, keys

@@ -48,6 +48,14 @@ constexpr auto QUERY = 255u;
 
 struct SystemState;
 
+// For the few small functions that run for every dot or character. MSVC stops
+// inlining them in a function as large as the renderers.
+#ifdef _MSC_VER
+#define VCC_FORCEINLINE __forceinline
+#else
+#define VCC_FORCEINLINE inline __attribute__((always_inline))
+#endif
+
 namespace VCC
 {
     const int DefaultWidth = 640;
@@ -147,12 +155,12 @@ namespace VCC
             return data[index % Size]; 
         }
 #else
-        inline T& operator[](size_t index)
+        VCC_FORCEINLINE T& operator[](size_t index)
         {
             return data[index];
         }
 
-        inline const T& operator[](size_t index) const
+        VCC_FORCEINLINE const T& operator[](size_t index) const
         {
             return data[index];
         }

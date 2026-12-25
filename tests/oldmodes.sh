@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VCC=${1:-build/vcc-headless}
-tools/coco-run --headless --frames 1 tests/guest/oldmodes.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/oldmodes.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/oldmodes"
 run() {  # $FF22, V, $FF9C, $FF99
     local d="$W/$1-$2-$3-$4"; mkdir -p "$d"; cp "$W/oldmodes.dsk" "$d/"; rm -f "$d/shot.bmp"

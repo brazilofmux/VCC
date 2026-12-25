@@ -8,7 +8,7 @@
 #     timestamp does not depend on how the CPU got there
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run tests/guest/raster.asm >/dev/null 2>&1
+tools/coco-run tests/guest/raster.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/raster"
 cat > "$W/run.ini" <<INI
 [CPU]

@@ -4,7 +4,7 @@
 # sooner makes it 1983.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run --headless --frames 1 tests/guest/fscount.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/fscount.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/fscount"
 for cpu in 0 1; do for tier in X=1 VCC_NO_JIT=1 VCC_NO_BURST=1; do
     d="$W/$cpu-$tier"; mkdir -p "$d"; cp "$W/fscount.dsk" "$d/"

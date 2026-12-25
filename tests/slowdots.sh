@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VCC=${1:-build/vcc-headless}
-tools/coco-run --headless --frames 1 tests/guest/slowdots.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/slowdots.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/slowdots"
 for mode in 120 124; do
     d="$W/$mode"; mkdir -p "$d"; cp "$W/slowdots.dsk" "$d/"; rm -f "$d/shot.bmp"

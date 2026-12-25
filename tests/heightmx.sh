@@ -8,7 +8,7 @@
 # window begins 18 lines after field sync.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run --headless --frames 1 tests/guest/heightmx.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/heightmx.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/heightmx"
 run() {  # name cpu env case frames exec
     mkdir -p "$W/$1"; cp "$W/heightmx.dsk" "$W/$1/"; rm -f "$W/$1"/{shot.bmp,screen.txt}
