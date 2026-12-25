@@ -866,6 +866,8 @@ static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), int 
 #endif
 }
 
+unsigned int gFrameCount = 0;
+
 float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 {
 	static unsigned int FrameCounter=0;
@@ -876,6 +878,7 @@ float RenderFrame (SystemState *RFState, _LARGE_INTEGER &now)
 	// nothing; with higher values the draw calls are now actually
 	// skipped (emulation timing is unaffected - HLINE still runs).
 	FrameCounter++;
+	gFrameCount++;
 
 	// VCC_LOG_MODE: frame-stamped trace of screen-geometry changes, for
 	// debugging stale-border artifacts.

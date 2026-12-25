@@ -39,6 +39,7 @@ void CoCoFrameRateWritten(bool hz50);
 DisplayDetails GetDisplayDetails(const int clientWidth, const int clientHeight);
 void SetSndOutMode(unsigned char);
 float RenderFrame (SystemState *, _LARGE_INTEGER&);
+extern unsigned int gFrameCount;	// frames run, for what goes by the CoCo's time
 
 void SetTimerClockRate (unsigned char);	
 void RestartInterruptTimer(unsigned int);
