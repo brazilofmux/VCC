@@ -89,11 +89,16 @@ size_t      gPasteIndex = 0;
 int         gPastePhase = 0;
 constexpr int kPasteHold = 2;
 constexpr int kPasteGap  = 1;
+bool        gScanned = false;     // the CoCo has read the keyboard
 
 void PasteTick()
 {
 	if (gPasteIndex >= gPasteQueue.size())
 		return;
+	// Hold a key until it is read: BASIC doesn't look while it stores a line
+	if (gPastePhase < kPasteHold && !gScanned)
+		return;
+	gScanned = false;
 	if (++gPastePhase >= kPasteHold + kPasteGap)
 	{
 		gPastePhase = 0;
@@ -278,6 +283,7 @@ bool CocoKeyForEvent(const SDL_Keysym& sym, CocoKey& out)
 // emulation (same thread as the SDL event pump) - no locking needed.
 extern "C" unsigned char vccKeyboardGetScan(unsigned char Col)
 {
+	gScanned = true;
 	uint8_t rollover[8] = {};
 	bool force = false, suppress = false;
 	for (const auto& [keycode, key] : gPressed)
