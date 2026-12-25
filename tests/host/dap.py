@@ -21,6 +21,10 @@ def check(what, got, want):
         sys.exit(f"  FAIL: {name}: {what}: {got}, want {want}")
 
 
+# On Windows only a real window can be closed from here
+no_window = {} if os.name == "nt" else {"SDL_VIDEODRIVER": "dummy"}
+
+
 def start(frames):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -32,7 +36,7 @@ def start(frames):
     log = open(f"{work}/{cpu}{window:d}.log", "w")
     vcc = subprocess.Popen([emulator, "-z", rom, str(frames)], stdout=log, stderr=log,
                            env={**os.environ, "VCC_INI": ini, "VCC_FRAMESKIP": "50",
-                                "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"})
+                                "SDL_AUDIODRIVER": "dummy", **no_window})
     return vcc, port
 
 
