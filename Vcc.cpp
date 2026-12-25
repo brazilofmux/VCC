@@ -1398,7 +1398,9 @@ unsigned __stdcall EmuLoop(HANDLE hEvent)
 				QueryPerformanceCounter(&now);
 				QueryPerformanceFrequency(&freq);
 				double elapsedMs = (double)(now.QuadPart - lastKeyQPC) * 1000.0 / (double)freq.QuadPart;
-				if (elapsedMs < 250.0)  // throttle for 250ms after last keystroke
+				// throttle for 250ms after last keystroke, but not for pasted
+				// ones: paste has its own delays and loses keys at 60 frames
+				if (elapsedMs < 250.0 && !GetPaste())
 					FrameWait();
 			}
 		}
