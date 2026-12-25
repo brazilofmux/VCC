@@ -7,6 +7,9 @@
 #  3. text to one-line graphics and back, in the middle of a row
 #  4. the vertical scroll register changed part way down: no effect until
 #     the next frame
+# Screen 3 is a row behind that check from the band down: 025 below it, its top
+# cut off, and 043 the last whole number, with the top of 044 under it. Luc Dion
+# read that from a 1986 and a 1987 on 2026-12-24, and the simulated 1986 agrees.
 # In screen 3 the switches in the middle of a line have come 8 dots sooner since
 # 2026-12-24, on four rows of the picture: the CPU sees horizontal sync a cycle
 # sooner at 1.79 MHz (GIMESCOR, tests/hbflag.sh). Craig's check did not cover
@@ -22,7 +25,7 @@ tools/coco-run tests/guest/rowtest.asm >/dev/null 2>&1
 W="${TMPDIR:-/tmp}/coco-run/rowtest"
 want=(f8f33c2956f4071a378d14aa251fddb74320d49c8dffb14c02e688a22438bade
       7e07fc643267075e108b32f48278d79216ed409797fe8cb6138eb50889b76f32
-      6218c7ccfa99065027dff713ab7980c987be4e950445311ffdd5053f79df37a6
+      70e442ba26fd2b0360c3320283f3e64e820141c9ac0d713644bc5cdd0ab35ddc
       6b7b3d1530a8a0ad890e2901d639259585c350f651fcd56eebd5ac6e85e3bdc4)
 for run in "0 X=1" "0 VCC_NO_BURST=1" "1 X=1" "1 VCC_NO_JIT=1" "1 VCC_NO_BURST=1"; do
     read -r cpu tier <<< "$run"

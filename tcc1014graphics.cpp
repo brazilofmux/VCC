@@ -10284,7 +10284,6 @@ void GimeGpu::BeginPicture(int top, unsigned int start, unsigned char scrollReg)
 	StartofVidram = start;
 	RowAddress = StartofVidram;
 	RowDue = false;
-	RowCodeBefore = RowCode;
 	RowLine = scrollReg & 15;
 	CountRowHalf(RowLine);
 	if (!CompatMode && RowEnds(RowLine))

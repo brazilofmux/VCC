@@ -74,7 +74,6 @@ struct GimeGpu
 	unsigned int RowAddress = 0;	// video memory address of the row being drawn
 	unsigned int RowLine = 0;		// the GIME's count of lines in that row, 0 to 15
 	unsigned char RowCode = 0;		// when a row ends, see RowEnds
-	unsigned char RowCodeBefore = 0;	// as the line before ended
 	bool RowDue = false;			// a row has ended: RowLine is taken anew
 	bool RowLowHalf = false;		// this line shows the lower half of blocks
 	unsigned char RowScroll = 0;	// $FF9C
@@ -193,13 +192,10 @@ struct GimeGpu
 		BeginRow();
 		const unsigned int count = (RowLine + 1) & 15;
 		CountRowHalf(count);
-		// A new code in the middle of a CoCo 3 row can say that this line was its
-		// last. The gates of both dies would go by the next count alone, which
-		// makes the last number on ROWTEST's screen 3 043. Craig Allsop's CoCo 3
-		// shows 044.
-		const bool changed = RowCode != RowCodeBefore && !CompatMode;
-		RowCodeBefore = RowCode;
-		if (RowEnds(count) || (changed && RowEnds(RowLine)))
+		// The next count alone decides, also after a new code in the middle of a
+		// row: so the gates of both dies, and Luc Dion's 1986 and 1987 (ROWTEST's
+		// screen 3, 2026-12-24).
+		if (RowEnds(count))
 		{
 			NextRow();
 			RowDue = true;
