@@ -35,7 +35,11 @@ typedef WSAData* LPWSADATA;
 struct pollfd;
 typedef pollfd* PWSAPOLLFD;
 typedef unsigned short WORD;
+#ifdef _WIN64
+typedef unsigned __int64 SOCKET;
+#else
 typedef unsigned int SOCKET;
+#endif
 typedef unsigned short u_short;
 struct hostent;
 struct sockaddr;
@@ -200,7 +204,7 @@ namespace VCC
         bool mConnected;
 
         // for accept 
-        Socket(int handle);
+        Socket(SOCKET handle);
 
 #ifdef _WIN32
         //

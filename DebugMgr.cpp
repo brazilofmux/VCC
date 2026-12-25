@@ -168,8 +168,9 @@ namespace VCC
         );
         while (!detached)
             Sleep(1);
-        // trigger a reset if set
-        if (mReset) SendHardReset(EmuState.WindowHandle);
+        // trigger a reset if set. From the emu thread: a front end with its
+        // window there would not answer this one.
+        if (mReset) QEMU(SendHardReset(EmuState.WindowHandle));
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -359,6 +360,9 @@ namespace VCC
         bool fastLoad = entryPoint.length() > 0 && entryPoint[0] == '$';
         mReset = reset;
 
+        // what to do once the machine is reset
+        CommandQueue::Commands onReset;
+
         // parse listings
         for (auto& listing : listings)
             mSourceMgr.LoadSource(listing.AsString(), sourcePath);
@@ -377,7 +381,7 @@ namespace VCC
             };
 
             // on reset load program 
-            if (reset) QEMURESET(apply());
+            if (reset) onReset.push_back(apply);
             else apply();
         }
 
@@ -418,7 +422,8 @@ namespace VCC
             if (reset)
             {
                 // on reset load program 
-                QEMURESET({
+                onReset.push_back([=]()
+                {
                     // on 30th frame after dos is ready, load binary
                     gEvents.Queue(Event::Frames{ 30 }, apply, ET_COMMAND);
                 });
@@ -432,8 +437,12 @@ namespace VCC
             enableSession = false;
         }
 
-        // trigger a reset
-        if (reset) SendHardReset(EmuState.WindowHandle);
+        // trigger a reset, in one go with what follows it: the reset of a
+        // session that just ended may still be under way, and must not take it.
+        if (reset) QEMU(
+            for (auto& f : onReset) gEmuOnReset.Queue(f);
+            SendHardReset(EmuState.WindowHandle)
+        );
 
         // enable this instance as the session
         if (enableSession) QEMU(gDebugSession = this);

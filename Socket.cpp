@@ -106,7 +106,7 @@ namespace VCC
 
     //////////////////////////////////////////////////////////////////////////
 
-    Socket::Socket(int handle)
+    Socket::Socket(SOCKET handle)
         : mSock(handle)
         , mConnected(true)
     {
@@ -318,8 +318,8 @@ namespace VCC
     {
         auto p = Poll(timeoutMs);
         if (p != OK) return p;
-        int client = accept(mSock, nullptr, nullptr);
-        if (client < 0) return Result(ERR_ACCEPT_FAIL);
+        SOCKET client = accept(mSock, nullptr, nullptr);
+        if (client == INVALID_SOCKET) return Result(ERR_ACCEPT_FAIL);
         out = Socket(client);
         return Result(OK);
     }

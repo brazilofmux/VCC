@@ -44,12 +44,12 @@ namespace VCC
 
     Dap::Dap(Socket client) : mClient(std::move(client)), mSeq(0), mBpIndex(0)
     {
-        logdebug("debug session open\n");
+        logdebug("%s", "debug session open\n");
     }
 
     Dap::~Dap()
     {
-        logdebug("debug session close\n");
+        logdebug("%s", "debug session close\n");
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -79,7 +79,7 @@ namespace VCC
 
         server.Close();
         Socket::Shutdown();
-        logdebug("debug server done\n");
+        logdebug("%s", "debug server done\n");
     }
 
     ////////////////////////////////////////////////////////////////////////////

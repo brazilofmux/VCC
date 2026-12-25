@@ -84,7 +84,8 @@ int DebugServerOptions(int argc, char** argv)
 		if (log || std::strcmp(argv[i], "-z") == 0)
 		{
 			CmdArg.DapEnabled = 1;
-			CmdArg.DapLogging |= log;
+			if (log)
+				CmdArg.DapLogging = 1;
 		}
 		else
 			argv[left++] = argv[i];
@@ -98,7 +99,7 @@ void StartDebugServer()
 		return;
 	Setting().read("Debug", "BindAddress", "127.0.0.1", gBindAddress, sizeof(gBindAddress));
 	Setting().read("Debug", "Port", "6666", gPort, sizeof(gPort));
-	std::fprintf(stderr, "vcc-shell: debug server at %s port %s\n", gBindAddress, gPort);
+	std::fprintf(stderr, "vcc-shell: starting the debug server at %s port %s\n", gBindAddress, gPort);
 	VCC::EnableDebugServer(true);
 }
 

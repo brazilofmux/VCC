@@ -1,7 +1,7 @@
 # What Visual Studio Code says to VCC's debug server, for tests/dap.sh:
 #   dap.py EMULATOR DIRECTORY CPU       vcc-headless or vcc-sdl
 # with main.asm, main.bin and main.lst of docs/debugging/Example.md there.
-import base64, json, os, socket, subprocess, sys, time
+import base64, json, os, re, socket, subprocess, sys, time
 
 emulator, work, cpu = sys.argv[1:]
 work = os.path.abspath(work)
@@ -9,6 +9,11 @@ window = "sdl" in os.path.basename(emulator)
 name = f"cpu {cpu}" + (", vcc-sdl" if window else "")
 rom = os.path.expanduser("~/roms/coco3.rom")
 asm = work + "/main.asm"
+
+
+# The server gives C:\\x\\y as c:/x/y
+def path(name):
+    return re.sub("^[A-Z]:", lambda m: m[0].lower(), name.replace("\\", "/"))
 
 
 def check(what, got, want):
@@ -113,7 +118,7 @@ try:
     d.attach([40], program=work + "/main.bin", entryPoint="$2000", reset=True)
     d.event("stopped")
     check("entry", (d.registers()["PC"], d.lines()[:1]), ("$2000", [3]))
-    check("source", d.ask("stackTrace", threadId=1)["stackFrames"][0]["source"]["path"], asm)
+    check("source", d.ask("stackTrace", threadId=1)["stackFrames"][0]["source"]["path"], path(asm))
     check("continue to the breakpoint", d.go("continue")[:2], [40, 5])
     check("step over", (d.leave("next")[:2], d.registers()["X"]), ([41, 5], "$0402"))
     check("step out", d.go("stepOut")[:1], [6])
@@ -156,12 +161,15 @@ finally:
 
 # The emulator ends with a client still there. With a window it is closed, with
 # the CPU stopped (SDL makes that of SIGTERM)
-vcc, port = start(20000)
+vcc, port = start(100000)
 d = Session(port)
 d.attach([40] if window else [], program=work + "/main.bin", reset=True)
 if window:
     d.event("stopped")
-    vcc.terminate()
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(vcc.pid)], stdout=subprocess.DEVNULL)
+    else:
+        vcc.terminate()
 try:
     check("exit", vcc.wait(60), 0)
 except subprocess.TimeoutExpired:
