@@ -23,6 +23,8 @@ This file is part of VCC (Virtual Color Computer).
 #include <map>
 #include <unordered_map>
 #include <cstddef>
+#include <cstdint>
+#include <type_traits>
 
 namespace VCC
 {

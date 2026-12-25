@@ -31,11 +31,14 @@ This file is part of VCC (Virtual Color Computer).
 #include "config.h"
 
 #include <vcc/bus/cartridge_messages.h>
-#include <Windows.h>
+#include <vcc/util/host_services.h>
 #include <thread>
 
 unsigned char SetSpeedThrottle(unsigned char throttle);
 void QueueText(const char* text);
+unsigned char SafeMemRead8(unsigned short);
+uint32_t CpuToRealAddress(uint16_t address);
+VCC::IDisplay* GetDisplay();
 
 extern SystemState EmuState;
 extern VCC::CPUState(*CPUGetState)();
@@ -51,6 +54,8 @@ namespace VCC
 
     extern Event gEvents;
     DebugMgr::AtmoicBool dapStop{};
+    DebugMgr::AtmoicBool dapDone{};
+    std::function<void()> gDebugWait{};
     std::thread dapThread{};
 
     namespace
@@ -65,6 +70,18 @@ namespace VCC
     }
 
 
+    // emu thread, stopped with no command to run
+    static void WaitABit()
+    {
+        if (gDebugWait) gDebugWait();
+        else Sleep(10);
+    }
+
+    void StopDebugServer()
+    {
+        dapStop = true;
+    }
+
     //
     // Debug Adapter Protocol endpoint
     //
@@ -75,8 +92,10 @@ namespace VCC
             // if window recreated
             if (dapThread.joinable()) return;
             dapStop = false;
+            dapDone = false;
             dapThread = std::thread([]() {
                 Dap::Main(dapStop, [](Socket sock) { return std::make_unique<DebugMgr>(std::move(sock)); });
+                dapDone = true;
             });
         }
         else
@@ -85,11 +104,19 @@ namespace VCC
             {
                 dapStop = true;
 
+#ifdef VCC_PORTABLE_SHELL
+                // This is the emu thread too: the dap thread waits for it to
+                // let go of the session.
+                while (!dapDone)
+                    if (!gEmuCommand.ExecuteNext())
+                        Sleep(1);
+#else
                 // Both the dap and emu threads SendMessage to this one, and the
                 // dap thread waits for the emu thread to let go of the session.
                 MSG msg;
                 while (WaitForSingleObject(dapThread.native_handle(), 10) == WAIT_TIMEOUT)
                     PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+#endif
                 dapThread.join();
             }
         }
@@ -131,6 +158,7 @@ namespace VCC
             mBreakpoints.clear();
             mStopAt = mStopAt2 = naddress;
             mStop = mStopAtStart = mStopCall = false;
+            if (mEntry != naddress) SetSpeedThrottle(1); // never got there
             if (gDebugSession == this) gDebugSession = nullptr;
             QEMU(
                 gEmuOnReset.Clear();
@@ -148,7 +176,6 @@ namespace VCC
 
     DebugMgr::Address DebugMgr::CpuToReal(uint16_t address)
     {
-        uint32_t CpuToRealAddress(uint16_t address);
         return Address{ CpuToRealAddress(address) };
     }
 
@@ -223,7 +250,7 @@ namespace VCC
             }
             mStopAt = naddress;
             mStopAt2 = naddress;
-            auto& [fileId, lineId] = mSourceMgr.AddressToSource(address);
+            auto [fileId, lineId] = mSourceMgr.AddressToSource(address);
             mCurrentFile = fileId;
             mCurrentLine = lineId;
             EventHitBreakpoint();
@@ -253,7 +280,7 @@ namespace VCC
         mStop = true;
         while (mStop)
             if (!gEmuCommand.ExecuteNext())
-                Sleep(10);
+                WaitABit();
 
         if (mStackedCurrent)
         {
@@ -270,7 +297,7 @@ namespace VCC
         mStopAtStart = true;
         while (mStopAtStart)
             if (!gEmuCommand.ExecuteNext())
-                Sleep(10);
+                WaitABit();
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -373,10 +400,8 @@ namespace VCC
                 // enable this instance as the session
                 gDebugSession = this;
 
-                char path[MAX_PATH];
-                strcpy(path, binaryFile.c_str());
                 uint16_t start = (uint16_t)-1;
-                auto result = QuickLoad(path, &start);
+                auto result = QuickLoad(binaryFile.c_str(), &start);
                 if (result != 0) QueueEvent("terminated");
 
                 // push first function to stack
@@ -457,7 +482,6 @@ namespace VCC
 
     void DebugMgr::Capture(Json& args, const String& command, int requestSeq)
     {
-        VCC::IDisplay* GetDisplay();
         uint8_t* bytes;
         int width, height;
         auto result = Screenshot::SnapSurface(GetDisplay(), Screenshot::OPT_RGBA, &bytes, &width, &height);
@@ -542,7 +566,6 @@ namespace VCC
         Json body;
         auto state = CPUGetState();
         auto& variables = body["variables"].AsArray();
-        unsigned char SafeMemRead8(unsigned short);
         auto sp = state.S;
         auto stack = [&](int ofs) { return SafeMemRead8(sp + ofs); };
         auto s16 = [&](int ofs) { return ((uint16_t)stack(ofs) << 8) | stack(ofs + 1); };
@@ -636,7 +659,7 @@ namespace VCC
         size_t index = mStack.size() - i - 1;
         auto& frame = mStack[index];
         auto& prevFrame = index > 0 ? mStack[index - 1] : mStack[index];
-        auto& [fileId, lineId] = mSourceMgr.AddressToSource(frame.Source);
+        auto [fileId, lineId] = mSourceMgr.AddressToSource(frame.Source);
         if (fileId == SourceMgr::nfile) return;
         if (lineId == SourceMgr::nline) return;
         StringView source = mSourceMgr.SourceFileId(fileId);
@@ -667,7 +690,6 @@ namespace VCC
 
     void DebugMgr::OnStep()
     {
-        unsigned char SafeMemRead8(unsigned short);
         auto state = CPUGetState();
         auto pc = state.PC;
         auto sp = state.S;
@@ -742,7 +764,6 @@ namespace VCC
     DebugMgr::StringPair DebugMgr::OnEvaluate(const String& context, int frameId, const String& expression)
     {
         using SV = StringView;
-        unsigned char SafeMemRead8(unsigned short);
         auto state = []() { return CPUGetState(); };
         auto mem8 = [&](int ofs) { return SafeMemRead8(ofs); };
         auto mem16 = [&](int ofs) { return (mem8(ofs) << 8) + mem8(ofs + 1); };
@@ -825,7 +846,7 @@ namespace VCC
             auto [fileId, lineId] = mSourceMgr.AddressToSource(symbol.mAddr);
             auto& path = mSourceMgr.SourceFileId(fileId);
             char tmp[512];
-            int n = std::snprintf(tmp, sizeof(tmp), "%s: addr:%06X size:%d, file:%s, line:%d", symbol.mName.c_str(), (long)symbol.mAddr, symbol.mSize, path.c_str(), (int)lineId);
+            int n = std::snprintf(tmp, sizeof(tmp), "%s: addr:%06X size:%d, file:%s, line:%d", symbol.mName.c_str(), (unsigned)symbol.mAddr, symbol.mSize, path.c_str(), (int)lineId);
             if (n > 0) SendEvent("output", Json::Object{ {"category", "stdout" }, { "output", tmp } });
             return {};
         }

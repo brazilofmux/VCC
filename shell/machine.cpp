@@ -34,6 +34,8 @@ This file is part of VCC (Virtual Color Computer).
 #include <vcc/bus/cartridge_messages.h>
 #include "joystickinput.h"
 #include "Vcc.h"
+#include "Event.h"
+#include "CommandQueue.h"
 #include <vcc/util/settings.h>
 #include <cstdio>
 #include <cstdlib>
@@ -249,6 +251,16 @@ static HWND HostWindow()
 static VccHostWindow gHostWindow { HostDispatch };
 #endif
 
+void HandleReset()
+{
+	if (EmuState.ResetPending != 2)
+		return;
+	VCC::gEvents.Reset();
+	HardResetMachine();
+	EmuState.ResetPending = 0;
+	VCC::gEmuOnReset.Execute();
+}
+
 bool BootMachine()
 {
 	// Before any cartridge loads: cartridges keep the handle they are
@@ -258,6 +270,8 @@ bool BootMachine()
 #else
 	EmuState.hMsgProxy = &gHostWindow;
 #endif
+	EmuState.WindowHandle = EmuState.hMsgProxy;
+	EmuState.Throttle = 1;
 	EmuState.RamSize = (unsigned char)Setting().read("Memory", "RamSize", 1);
 	EmuState.CpuType = (unsigned char)Setting().read("CPU", "CpuType", 1);
 	SetGimeXEnabled(Setting().read("CPU", "GimeX", 0) != 0);

@@ -20,9 +20,28 @@ This file is part of VCC (Virtual Color Computer).
 
 #include "Socket.h"
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <windows.h>
+#else
+// The same calls under their POSIX names.
+#include <arpa/inet.h>
+#include <cerrno>
+#include <csignal>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <vcc/util/host_services.h>
+#define INVALID_SOCKET (-1)
+#define SOCKET_ERROR (-1)
+#define closesocket ::close
+#define WSAPoll ::poll
+#define WSAGetLastError() errno
+#endif
 #include <stdio.h>
+#include <string.h>
 
 #define F(x) #x,x
 
@@ -31,10 +50,15 @@ namespace VCC
     namespace
     {
         // flags for socket send/recv
-        static constexpr auto sendFlags = 0; // unix: MSG_NOSIGNAL 
+#ifdef MSG_NOSIGNAL
+        static constexpr auto sendFlags = MSG_NOSIGNAL; // no SIGPIPE when the peer has gone
+#else
+        static constexpr auto sendFlags = 0;
+#endif
         static constexpr auto recvFlags = 0;
     }
 
+#ifdef _WIN32
     Socket::WSAStartup_t Socket::WSAStartup = nullptr;
     Socket::WSACleanup_t Socket::WSACleanup = nullptr;
     Socket::WSAGetLastError_t Socket::WSAGetLastError = nullptr;
@@ -53,6 +77,7 @@ namespace VCC
     Socket::WSAPoll_t Socket::WSAPoll = nullptr;
 
     HMODULE Socket::hWs2 = nullptr;
+#endif
     bool Socket::initialized = false;
     char Socket::err[100];
 
@@ -133,6 +158,7 @@ namespace VCC
 
     int Socket::Init()
     {
+#ifdef _WIN32
         // already initialized dont do it again
         if (hWs2) return Result(OK);
 
@@ -169,6 +195,9 @@ namespace VCC
             Shutdown();
             return Result(ERR_CANT_START);
         }
+#elif !defined(MSG_NOSIGNAL)
+        signal(SIGPIPE, SIG_IGN);
+#endif
 
         initialized = true;
         return Result(OK);
@@ -178,9 +207,11 @@ namespace VCC
 
     int Socket::Shutdown()
     {
+#ifdef _WIN32
         if (hWs2)
             FreeLibrary(hWs2);
         hWs2 = nullptr;
+#endif
         return Result(OK);
     }
 
@@ -198,9 +229,9 @@ namespace VCC
         sockaddr_in sa{};
         sa.sin_family = AF_INET;
         sa.sin_port = htons(port);
-        sa.sin_addr.S_un.S_addr = inet_addr(address);
+        sa.sin_addr.s_addr = inet_addr(address);
 
-        if (sa.sin_addr.S_un.S_addr == INADDR_NONE)
+        if (sa.sin_addr.s_addr == INADDR_NONE)
         {
             hostent* host = gethostbyname(address);
             if (!host)
@@ -238,9 +269,9 @@ namespace VCC
         sockaddr_in sa{};
         sa.sin_family = AF_INET;
         sa.sin_port = htons(port);
-        sa.sin_addr.S_un.S_addr = inet_addr(address);
+        sa.sin_addr.s_addr = inet_addr(address);
 
-        if (sa.sin_addr.S_un.S_addr == INADDR_NONE)
+        if (sa.sin_addr.s_addr == INADDR_NONE)
         {
             hostent* host = gethostbyname(address);
             if (!host)
@@ -254,6 +285,7 @@ namespace VCC
 
         if (bind(mSock, (sockaddr*)&sa, sizeof(sa)) < 0) 
         {
+            snprintf(err, sizeof(err), "unable to listen at %s port %d, error %d", address, port, WSAGetLastError());
             Close();
             return Result(ERR_BIND_FAILED);
         }

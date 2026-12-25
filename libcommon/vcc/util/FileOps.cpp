@@ -112,13 +112,18 @@ BOOL PathRemoveExtension(char *Path)
 	return( !(strlen(Path) == Lenth));
 }
 
+// The extension with its dot, or the end of the path if it has none
 const char* PathFindExtension(const char *Path)
 {
-	size_t Index=strlen(Path);
-	if ( (Index==0) || (Index > MAX_PATH))
-		return(&Path[strlen(Path)+1]);
-	while ( (Index>0) && (Path[Index--] != '.') );
-	return(&Path[Index+1]);
+	size_t Length=strlen(Path);
+	for (size_t Index=Length; Index>0; Index--)
+	{
+		if ( (Path[Index-1] == '/') || (Path[Index-1] == '\\') )
+			break;
+		if (Path[Index-1] == '.')
+			return(&Path[Index-1]);
+	}
+	return(&Path[Length]);
 }
 
 BOOL FilePrintf(HANDLE hFile, const char* fmt, ...)

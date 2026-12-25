@@ -229,12 +229,23 @@ builds on it:
 - `tests/journal.sh` — the encrypted journal, end to end
 - `tests/drivewire.sh` — Mac ↔ NitrOS-9 file flow over the wire
 - `tests/smoke.sh` — DECB / NitrOS-9 / Basic09 boot assertions
+- `tests/dap.sh` — a debugging session as Visual Studio Code has one
 
 On Windows, PowerShell twins of the suite run against the CMake x64
 build: `tests/smoke.ps1`, `tests/journal.ps1`, `tests/becker.ps1`, and
 `tests/bench/run.ps1`. The guest builds use the ECR cmoc image
 imported as a WSL1 distro (`tools/ecr-to-wsl.ps1`), and becker's
 loopback listener is a .NET `TcpListener` — no Python needed.
+
+## Debugging with Visual Studio Code
+
+Craig Allsop's debug server works here as it does on Windows: start
+`vcc-sdl` or `vcc-headless` with `-z` (`-zd` also logs the conversation to
+stderr) and follow [the guide](docs/debugging/VSCodeDebugging.md) from the
+editor's side: breakpoints in the assembly source, stepping, registers and
+the call stack. It listens at 127.0.0.1 port 6666; `BindAddress` and `Port`
+under `[Debug]` in `vcc.ini` change that. While a session is open the CPU
+runs without the JIT.
 
 Useful environment knobs (tooling overrides, never required):
 

@@ -24,6 +24,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "CommandLine.h"
 
 #include <algorithm>
+#include <cstring>
 #include <stdexcept>
 #include <fstream>
 #include <string>
@@ -31,7 +32,7 @@ This file is part of VCC (Virtual Color Computer).
 #include <vector>
 #include <assert.h>
 
-#include <Windows.h>
+#include <vcc/util/host_services.h>
 
 namespace VCC
 {
@@ -150,8 +151,8 @@ namespace VCC
 
     void SourceMgr::PostProcess()
     {
-        std::sort(mSymbols.begin(), mSymbols.end(), [](auto& a, auto& b) { return a.mAddr < b.mAddr; });
-        std::sort(mInstructions.begin(), mInstructions.end(), [](auto& a, auto& b) { return a.mAddr < b.mAddr; });
+        std::stable_sort(mSymbols.begin(), mSymbols.end(), [](auto& a, auto& b) { return a.mAddr < b.mAddr; });
+        std::stable_sort(mInstructions.begin(), mInstructions.end(), [](auto& a, auto& b) { return a.mAddr < b.mAddr; });
         // aliased name lookup
         for (auto& s : mSymbols) mSymbolTable[s.mName] = &s;
     }
@@ -573,7 +574,7 @@ namespace VCC
 
     SourceMgr::FileLineKey SourceMgr::MakeKey(FileId file, LineId line)
     {
-        return FileLineKey{ ((size_t)file << (32 - fileIdBits)) | (size_t)line };
+        return FileLineKey{ ((uint32_t)file << (32 - fileIdBits)) | (uint32_t)line };
     }
 
     //////////////////////////////////////////////////////////////////////////
@@ -671,9 +672,6 @@ namespace VCC
 
     //////////////////////////////////////////////////////////////////////////
 
-    // c++17 (remove c++20)
-    #define starts_with _Starts_with 
-
     void SourceMgr::DumpSymbolFile(const StringView& path)
     {
         auto raw = DumpSymbolFile();
@@ -706,7 +704,7 @@ namespace VCC
         {
             // remove base path
             StringView v(f);
-            if (v._Starts_with(mBasePath)) v.remove_prefix(length);
+            if (v.compare(0, mBasePath.length(), mBasePath) == 0) v.remove_prefix(length);
             if (v.size() && v.front() == '/') v.remove_prefix(1);
             files.push_back(Json(v));
         }

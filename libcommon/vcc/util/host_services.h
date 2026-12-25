@@ -111,6 +111,7 @@ typedef _GUID GUID;
 
 #define CW_USEDEFAULT   ((int)0x80000000)
 #define MAX_PATH        260
+#define _MAX_PATH       MAX_PATH
 
 #define MB_OK               0x00000000u
 #define MB_YESNO            0x00000004u
@@ -505,6 +506,14 @@ inline int strcpy_s(char* dst, size_t size, const char* src)
     }
     std::memcpy(dst, src, n + 1);
     return 0;
+}
+
+// quickload.cpp
+inline char* _strlwr(char* s)
+{
+    for (char* p = s; *p; ++p)
+        if (*p >= 'A' && *p <= 'Z') *p += 'a' - 'A';
+    return s;
 }
 
 // Win32 Sleep: milliseconds.

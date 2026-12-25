@@ -19,6 +19,7 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <cstdint>
+#include <vcc/util/host_services.h>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "3rdparty/stb/stb_image_write.h"

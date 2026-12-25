@@ -43,4 +43,8 @@ namespace VccShell
 	// [Module] OnBoot cartridge and honor the reset it requests.
 	// Returns false if RAM allocation failed.
 	bool BootMachine();
+
+	// Between frames: carry out a hard reset that a cartridge or the debug
+	// server asked for.
+	void HandleReset();
 }

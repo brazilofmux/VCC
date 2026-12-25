@@ -22,6 +22,7 @@ This file is part of VCC (Virtual Color Computer).
 
 #include "BuildConfig.h"
 
+#ifdef _WIN32
 //
 // begin winsock types (avoid requiring header)
 //
@@ -41,6 +42,9 @@ struct sockaddr;
 //
 // end winsock types
 //
+#else
+typedef int SOCKET;
+#endif
 
 namespace VCC
 {
@@ -143,6 +147,7 @@ namespace VCC
 
     private:
 
+#ifdef _WIN32
         //
         // Api function types
         //
@@ -166,7 +171,6 @@ namespace VCC
         //
         // Winsock Apis dynamically loaded
         //
-        static bool initialized;
         static WSAStartup_t WSAStartup;
         static WSACleanup_t WSACleanup;
         static WSAGetLastError_t WSAGetLastError;
@@ -185,6 +189,8 @@ namespace VCC
         static WSAPoll_t WSAPoll;
 
         static HMODULE hWs2;
+#endif
+        static bool initialized;
         static char err[100];
 
         //
@@ -196,6 +202,7 @@ namespace VCC
         // for accept 
         Socket(int handle);
 
+#ifdef _WIN32
         //
         // Lookup api on winsock dll
         //
@@ -207,6 +214,7 @@ namespace VCC
                 sprintf(err, "unable to lookup function %s", name);
             return !!func;
         }
+#endif
 
         //
         // reset to default

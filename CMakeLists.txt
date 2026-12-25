@@ -114,6 +114,7 @@ add_library(vcc-core STATIC
 )
 
 target_link_libraries(vcc-core PUBLIC vcc-libcommon)
+target_compile_definitions(vcc-core PUBLIC VCC_PORTABLE_SHELL)
 if(WIN32)
   # joystickinput.cpp's _WIN32 half is the DirectInput scan path.
   target_link_libraries(vcc-core PUBLIC dinput8 dxguid)
@@ -171,8 +172,21 @@ add_library(vcc-shell STATIC
   shell/machine.cpp
   shell/common_stubs.cpp
   shell/text_codec.cpp
+
+  # The debug server for Visual Studio Code, shared with the Windows program
+  shell/debug_server.cpp
+  Base64.cpp
+  Dap.cpp
+  DebugMgr.cpp
+  Json.cpp
+  quickload.cpp
+  Screenshot.cpp
+  Socket.cpp
+  SourceMgr.cpp
+  StringUtils.cpp
 )
-target_link_libraries(vcc-shell PUBLIC vcc-core)
+find_package(Threads REQUIRED)
+target_link_libraries(vcc-shell PUBLIC vcc-core Threads::Threads)
 # The core calls shell services the portable shell supplies (GetMotorState,
 # CalculateFPS, LockScreen, ApplyHaltpoints, the cassette hooks: shell/
 # common_stubs.cpp).  GNU ld resolves a static library's members only for

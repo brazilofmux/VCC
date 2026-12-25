@@ -407,8 +407,8 @@ namespace VCC
         auto c = [](State& s, auto func) { return [&]() { s.c++; func(); }; }; // count calls
         auto f = [](auto ...func) { return [=](State& s) { (func(s), ...); }; }; // run sequence of funcs
         auto t = [](auto check, auto func) { State s; func(s); return check(s); }; // run func & check
-        auto alt = [](auto ty, auto v) { return std::holds_alternative<typename decltype(ty)>(v); };
-        auto get = [](auto ty, auto v) { return std::get<typename decltype(ty)>(v); };
+        auto alt = [](auto ty, auto v) { return std::holds_alternative<decltype(ty)>(v); };
+        auto get = [](auto ty, auto v) { return std::get<decltype(ty)>(v); };
 
         // json data
         auto arrayData1 = "[1,2,3,4,5]";
@@ -442,7 +442,6 @@ namespace VCC
         auto index = [=](size_t i, auto func) { return t(getIdx(i), func); };
         auto size = [=](auto func) { return t(getSize(), func); };
         auto empty = [=](auto func) { return t(getEmpty(), func); };
-        auto debug = [=](auto func) { return t(debugStop, func); };
         auto keyType = [=](auto k, auto ty, auto func) { return t(getKeyType(k,ty), func); };
 
         // test sequences

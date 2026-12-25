@@ -157,6 +157,12 @@ extern "C" unsigned char vccKeyboardGetScan(unsigned char Col)
 	return vccJoystickGetScan((unsigned char)(~rows & 0x7F));
 }
 
+// Text the debug server types.
+void QueueText(const char* text)
+{
+	HeadlessTypeText(text);
+}
+
 // ---- audio: discard ----
 
 void FlushAudioBuffer(unsigned int*, unsigned int)

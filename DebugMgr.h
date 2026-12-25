@@ -137,4 +137,17 @@ namespace VCC
     // global entry point for enable/disable debug server.
     //
     void EnableDebugServer(bool on);
+
+    //
+    // asks the server to end without waiting for it, for a front end that
+    // runs the CPU on the thread that found out it should quit.
+    //
+    void StopDebugServer();
+
+    //
+    // what the emu thread does each time round while the CPU is stopped, a
+    // short sleep if not set. A front end with its window on that thread keeps
+    // the window alive here.
+    //
+    extern std::function<void()> gDebugWait;
 }

@@ -20,6 +20,7 @@ This file is part of VCC (Virtual Color Computer).
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 

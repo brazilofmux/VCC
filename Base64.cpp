@@ -19,6 +19,7 @@ This file is part of VCC (Virtual Color Computer).
 */
 
 #include "Base64.h"
+#include <cstring>
 
 namespace VCC
 {

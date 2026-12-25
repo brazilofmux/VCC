@@ -1723,11 +1723,13 @@ void PasteText() {
 	PasteIntoQueue(CvtStrToSC(clipparse));
 }
 
+#ifndef VCC_PORTABLE_SHELL // the portable front ends have their own
 void QueueText(const char * text) {
 	using namespace std;
 	std::string str(text);
 	PasteIntoQueue(CvtStrToSC(str));
 }
+#endif
 
 std::string CvtStrToSC(string cliptxt)
 {
