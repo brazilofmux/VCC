@@ -452,6 +452,7 @@ private:
 	std::vector<ColorChange> mColorChanges;
 	unsigned int& ColorOf(int which) { return which < 16 ? Palette32Bit[which] : BoarderColor32; }
 	bool CanTag() const;
+	int DotWidth() const;
 	void NoteColors(int dot);
 	void ReplaceTags(const unsigned int (&before)[ColorCount], unsigned int* line, unsigned int* second);
 #endif

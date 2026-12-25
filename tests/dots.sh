@@ -1,8 +1,9 @@
 #!/bin/bash
-# Which dot of a line a colour shows from, tests/guest/dots.asm: the border's
-# register 5 dots and a palette register 6 after a CPU cycle's place in the
-# window, at both speeds. A palette register is looked up once for each dot of
-# the picture, however wide. The places are those of the chip read from the 1986
+# Which dot of a line a colour shows from, tests/guest/dots.asm, for the border's
+# register and a palette register at both speeds, with dots of the picture that
+# are 1, 2, 4 and 8 of 640 wide. The wider they are, the further left, since the
+# chip delays horizontal sync by two of them. A palette register is looked up as
+# a dot begins. The places are those of the chip read from the 1986
 # die, simulated (github.com/brazilofmux/gime-die); the 1987's border is alike.
 # Takes the program to run, build/vcc-headless if none is given.
 set -euo pipefail
@@ -53,7 +54,12 @@ export -f run; export W VCC
         echo "$cpu 128 21 154 216 13 16 64"; echo "$cpu 128 21 154 217 1 8 32"
         echo "$cpu 128 21 176 216 14 16 64"; echo "$cpu 128 21 176 217 2 8 32"
         echo "$cpu 128 0 176 216 12 16 64"; echo "$cpu 128 0 176 217 0 8 32"
+        echo "$cpu 128 0 154 216 9 16 64"; echo "$cpu 128 0 154 217 5 8 32"
+        echo "$cpu 128 5 154 216 1 16 64"; echo "$cpu 128 5 154 217 5 8 32"
+        echo "$cpu 128 5 176 216 8 16 64"; echo "$cpu 128 5 176 217 0 8 32"
+        echo "$cpu 128 20 154 216 15 16 64"; echo "$cpu 128 20 154 217 3 8 32"
+        echo "$cpu 128 20 176 216 0 16 64"; echo "$cpu 128 20 176 217 4 8 32"
     done
 } | xargs -P 8 -L 1 bash -c 'run "$@"' run || exit 1
-echo "  ok: border and palette, both speeds, dots of 1 and 4, both CPUs"
+echo "  ok: border and palette, both speeds, dots of 1, 2, 4 and 8, both CPUs"
 echo "dots: PASS"

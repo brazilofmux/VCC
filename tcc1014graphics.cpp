@@ -6626,16 +6626,30 @@ bool GimeGpu::CanTag() const
 	return !GimeXWideMode && !((MasterMode == 192 + 1 || MasterMode == 192 + 2) && !Pmode4MonType());
 }
 
+// The clock of the picture's dots, in dots of 640: the gates of both dies.
+int GimeGpu::DotWidth() const
+{
+	const bool coco3 = !CompatMode;
+	const bool graphics = coco3 ? (CC3Vmode & 128) != 0 : (CC2VDGPiaMode & 16) != 0;
+	const bool hres2 = (CC3Vres & 16) != 0;
+	const bool hres1 = coco3 ? (CC3Vres & 8) != 0 : !graphics || !(CC2VDGMode & 1);
+	if (!graphics) return hres2 ? 1 : 2;
+	const int cres = coco3 ? CC3Vres & 3 : Bpp;
+	const int bytes = (hres2 ? 4 : 1) * (hres1 ? 2 : 1);	// 1, 2, 4 or 8 times 16 or 20
+	if (cres & 2) return hres2 ? (hres1 ? 2 : 4) : 8;
+	if (cres) return bytes == 8 ? 1 : bytes == 4 ? 2 : bytes == 2 ? 4 : 8;
+	return bytes == 4 ? 1 : bytes == 2 ? 2 : bytes == 1 ? 4 : 8;
+}
+
 // Registers were written, or a mode set that has its own border colour.
 void GimeGpu::NoteColors(int dot)
 {
-	// A palette register is looked up as a dot of the picture begins, up to 8
-	// of ours (1986 die).
-	const int width = (std::min)(Stretch + 1, 8);
+	// A palette register is looked up as a dot of the picture begins.
+	const int width = DotWidth();
 	for (int i = 0; i < ColorCount; i++)
 		if (ColorOf(i) != (ColorTag | i))
 		{
-			mColorChanges.push_back({ i < 16 ? dot / width * width : dot, i, ColorOf(i) });
+			mColorChanges.push_back({ i < 16 ? (dot + width - 1) / width * width : dot, i, ColorOf(i) });
 			ColorOf(i) = ColorTag | i;
 		}
 }
@@ -10325,7 +10339,7 @@ void GimeGpu::SetGimePalette(unsigned char palette,unsigned char color)
 		Palette[palette] = color & 63;
 		UpdatePaletteEntry(palette);
 	}
-	else PushColorUpdate(GimeTiming::PaletteDot, [=]()
+	else PushColorUpdate(GimeTiming::PaletteDot(DotWidth()), [=]()
 	{
 		Palette[palette] = color & 63;
 		UpdatePaletteEntry(palette);
@@ -10524,7 +10538,7 @@ void GimeGpu::SetGimeBoarderColor(unsigned char data)
 #if USE_GIME_LINELOG
 	if (!mImmediate)
 	{
-		PushColorUpdate(GimeTiming::BorderDot, update);
+		PushColorUpdate(GimeTiming::BorderDot(DotWidth()), update);
 		return;
 	}
 #endif

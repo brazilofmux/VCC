@@ -53,8 +53,12 @@ constexpr int LeftBorderEnd(bool wide) { return LeftEdge(wide) - CountClocks; }
 // colour written to a register shows: this long after the middle of the write's
 // CPU cycle, where E rises (the 1986 and 1987 dies, both speeds). A palette
 // register is a dot later than the border's.
-constexpr int BorderDot = -187;
-constexpr int PaletteDot = -186;
+// The GIME sends horizontal sync through two flip-flops on the clock of the
+// picture's dots, 1 to 8 of ours. The later the sync, the further left all else
+// shows. (Not confirmed on a real machine. The CPU should see sync later too,
+// which is not done here.)
+constexpr int BorderDot(int dotWidth) { return -187 + 4 - 2 * dotWidth; }
+constexpr int PaletteDot(int dotWidth) { return BorderDot(dotWidth) + 1; }
 
 // A horizontal offset counts for the line if its write ends this long before
 // the picture: one count (measured on the die).
