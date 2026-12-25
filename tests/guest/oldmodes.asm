@@ -49,8 +49,6 @@ fbits   sta     ,x++
         clr     $FF98
         lda     vres
         sta     $FF99
-        lda     #$24            not seen in these modes
-        sta     $FF9A
         lda     vscroll
         sta     $FF9C
         lda     #$C0            screen at $60000
@@ -63,6 +61,8 @@ pal     sta     ,x+
         inca
         cmpa    #16
         blo     pal
+        lda     #$24            not seen in these modes
+        sta     $FF9A
         bra     *
 temp    rmb     2
         end     start

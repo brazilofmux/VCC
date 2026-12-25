@@ -10450,31 +10450,49 @@ void GimeGpu::SetGimeHorzOffset(unsigned char data)
 
 void GimeGpu::SetGimeBoarderColor(unsigned char data)
 {
+	// The CoCo 1 and 2 modes have border colours of their own (measured on both
+	// chips by Luc Dion, and in the 1986's gates).
+	auto update = [=]()
+	{
+		BorderRegister = data & 63;
+		if (CompatMode) return;
+		if (CC3BoarderColor != BorderRegister) BoarderChanged();
+		CC3BoarderColor = BorderRegister;
+		LookUpBorder();
+	};
 #if USE_GIME_LINELOG
-	if (mImmediate)
+	if (!mImmediate)
 	{
-		if (CC3BoarderColor != (data & 63)) BoarderChanged();
-		CC3BoarderColor = data & 63;
-		BoarderColor8 = ((CC3BoarderColor & 63) | 128);
-		BoarderColor16 = PaletteLookup16[MonType][CC3BoarderColor & 63];
-		BoarderColor32 = PaletteLookup32[MonType][CC3BoarderColor & 63];
-	}
-	else PushLineUpdate([=]()
-	{
-		if (CC3BoarderColor != (data & 63)) BoarderChanged();
-		CC3BoarderColor = data & 63;
-		BoarderColor8 = ((CC3BoarderColor & 63) | 128);
-		BoarderColor16 = PaletteLookup16[MonType][CC3BoarderColor & 63];
-		BoarderColor32 = PaletteLookup32[MonType][CC3BoarderColor & 63];
-	});
-#else
-	if (CC3BoarderColor != (data & 63) )
-	{
-		CC3BoarderColor= data & 63;
-		SetupDisplay();
-		BoarderChange=3;
+		PushLineUpdate(update);
+		return;
 	}
 #endif
+	update();
+}
+
+void GimeGpu::LookUpBorder()
+{
+	BoarderColor8 = ((CC3BoarderColor & 63) | 128);
+	BoarderColor16 = PaletteLookup16[MonType][CC3BoarderColor & 63];
+	BoarderColor32 = PaletteLookup32[MonType][CC3BoarderColor & 63];
+}
+
+// The colours the border is looked up in have changed.
+void GimeGpu::RepaintBorder()
+{
+	auto update = [=]()
+	{
+		BoarderChanged();
+		LookUpBorder();
+	};
+#if USE_GIME_LINELOG
+	if (!mImmediate)
+	{
+		PushLineUpdate(update);
+		return;
+	}
+#endif
+	update();
 }
 
 #if !USE_NEWTIMING
@@ -10729,6 +10747,8 @@ void GimeGpu::SetupDisplay()
 	switch (CompatMode)
 	{
 	case 0:		//Color Computer 3 Mode
+		if (CC3BoarderColor != BorderRegister) BoarderChanged();
+		CC3BoarderColor=BorderRegister;
 		NewStartofVidram=VerticalOffsetRegister*8; 
 		GraphicsMode=(CC3Vmode & 128)>>7;
 		VresIndex=(CC3Vres & 96) >> 5;
@@ -11059,8 +11079,6 @@ unsigned char GimeGpu::SetMonitorType(unsigned char Type)
 	}
 #else
 	unsigned char PalNum = 0;
-	int tmp = CC3BoarderColor;
-	SetGimeBoarderColor(0);
 
 	if (Type != QUERY)
 	{
@@ -11073,7 +11091,7 @@ unsigned char GimeGpu::SetMonitorType(unsigned char Type)
 		}
 		//		CurrentConfig.MonitorType=MonType;
 	}
-	SetGimeBoarderColor(tmp);
+	RepaintBorder();
 #endif
 	return MonType;
 }
@@ -11081,15 +11099,11 @@ unsigned char GimeGpu::SetMonitorType(unsigned char Type)
 void GimeGpu::SetPaletteType()
 {
 #if USE_GIME_LINELOG
-	int tmp = CC3BoarderColor;
-	SetGimeBoarderColor(0);
 	MakeCMPpalette();
-	SetGimeBoarderColor(tmp);
+	RepaintBorder();
 #else
-	int tmp = CC3BoarderColor;
-	SetGimeBoarderColor(0);
 	MakeCMPpalette();
-	SetGimeBoarderColor(tmp);
+	RepaintBorder();
 #endif
 }
 

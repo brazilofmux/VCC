@@ -54,6 +54,7 @@ struct GimeGpu
 	unsigned char CompatMode = 0;
 	unsigned char MonType = 1;
 	unsigned char CC3Vmode = 0, CC3Vres = 0, CC3BoarderColor = 0;
+	unsigned char BorderRegister = 0;	// $FF9A, seen in CoCo 3 modes only
 	unsigned int StartofVidram = 0, NewStartofVidram = 0;
 	unsigned char LinesperScreen = 0;
 	unsigned char Bpp = 0;
@@ -246,6 +247,8 @@ struct GimeGpu
 #endif
 	void SetCompatMode(unsigned char Register);
 	void SetGimeBoarderColor(unsigned char data);
+	void LookUpBorder();
+	void RepaintBorder();
 	void SetGimeHorzOffset(unsigned char data);
 	void SetGimePalette(unsigned char palette, unsigned char color);
 	// GIME-X palette extensions

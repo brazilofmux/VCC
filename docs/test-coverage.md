@@ -41,7 +41,7 @@ ourselves is worth more.
 | Reading registers the GIME does not drive | ◐ | `gimeread`, 2M only | Luc Dion's readings of both chips, Craig's MMU1 (his expected 512K output) and GIMESCOR; the 6309 not measured |
 | GIME-X, and the 1987 GIME timer | ◐ | `gimex` | upstream VCC, no hardware |
 | Text, 32, 40 and 80 columns | ◐ | `smoke` reads characters, not pixels | |
-| CoCo 1 and 2 modes: colours, row sizes, semigraphics, text border, with mismatched SAM and VDG settings, `$FF9C` and `$FF99` bit 4 | ● | `oldmodes`; not the letters, nor changes inside a frame | tables measured on real 1986 and 1987 chips (Luc Dion); the 1986 die |
+| CoCo 1 and 2 modes: colours, row sizes, semigraphics, borders (`$FF9A` does nothing), with mismatched SAM and VDG settings, `$FF9C` and `$FF99` bit 4 | ● | `oldmodes`; not the letters, nor changes inside a frame | tables measured on real 1986 and 1987 chips (Luc Dion); the 1986 die |
 | CoCo 3 graphics modes | ◐ | those `ct3` uses; `slowdots`; `narrow` (rows of 16 to 40 bytes, CRES = 3) | CT3; the 1986 die and a photo of a 1987 (Daniel Spears); Luc Dion's measurements |
 | Palette and border changes mid-line | ● | `raster`, `hsint`, `ct3` | CT3, upstream |
 | Mode changes mid-frame | ● | `modesplt`, `rowtest` | a real CoCo 3 (Craig) |

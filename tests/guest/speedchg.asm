@@ -117,6 +117,10 @@ bands   orcc    #$50
         lda     $FF01
         anda    #$FC
         sta     $FF01
+        ldd     #$0300          ; 32 columns, but as a CoCo 3 mode: $FF9A does
+        std     $FF98           ; nothing in the others
+        lda     #$4C
+        sta     $FF90
         lda     #$24
         ldb     #$09
         ldx     #$FF00

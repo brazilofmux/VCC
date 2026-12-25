@@ -63,7 +63,13 @@ frames  lbsr    vsync
         anda    #$FE            ; would end every SYNC at once
         sta     $FF03
         tst     $FF02
-        lda     #$10
+        tst     HRWIDTH
+        bne     arm
+        ldd     #$0300          ; 32 columns, but as a CoCo 3 mode: $FF9A does
+        std     $FF98           ; nothing in the others
+        lda     #$5C
+        sta     $FF90
+arm     lda     #$10
         sta     $FF93
         lda     #$24            ; red
         tst     vector

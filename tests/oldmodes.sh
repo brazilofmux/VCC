@@ -6,6 +6,7 @@
 #     semigraphics block shows;
 #   - $FF99 bit 4 gives rows of 64 characters, or four times the bytes;
 #   - the text border is coloured with $FF22 bit 6 set and bit 5 clear.
+#   - $FF9A, the border register, does nothing.
 # What is wanted is from tables Luc Dion measured on a 1986 and a 1987, which
 # were alike (github.com/Frozenbeefpie/gime-measurements, section 9). Only the
 # semigraphics blocks of text are looked at, not the letters.
