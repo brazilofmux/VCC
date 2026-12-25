@@ -27,6 +27,8 @@ This file is part of VCC (Virtual Color Computer).
 //        (text is typed starting at frame 150; "\n" means ENTER and
 //        "~" pauses one second)
 // Env:   VCC_FRAMESKIP=N   render every Nth frame (CPU-bound benches)
+//        VCC_MONITOR_FRAMES=N[,M]  change to the other monitor at frame N
+//        (and back at frame M), as F6 does
 //        VCC_NO_JIT / VCC_NO_INLINE / VCC_VERIFY_PURE / ... (see JIT)
 
 #include "shell/machine.h"
@@ -161,6 +163,10 @@ int main(int argc, char** argv)
 	// time). Cheap wedge/divergence diagnostic for either core.
 	const bool log_pc = std::getenv("VCC_LOG_PC") != nullptr;
 
+	int monitor_frames[2] = { -1, -1 };
+	if (const char* list = std::getenv("VCC_MONITOR_FRAMES"))
+		std::sscanf(list, "%d,%d", &monitor_frames[0], &monitor_frames[1]);
+
 	double emulated = 0;
 	const auto start = std::chrono::steady_clock::now();
 	for (int i = 0; i < frames; ++i)
@@ -173,6 +179,8 @@ int main(int argc, char** argv)
 			EmuState.FrameSkip = 1;
 		if (type_text && i == 150)
 			HeadlessTypeText(type_text);
+		if (i == monitor_frames[0] || i == monitor_frames[1])
+			gGimeGpu.SetMonitorType(!gGimeGpu.SetMonitorType(QUERY));
 		HeadlessKeyboardTick();
 		{ LARGE_INTEGER now; RenderFrame(&EmuState, now); }
 		DebugBreakpoint(i);

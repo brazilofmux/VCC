@@ -11206,8 +11206,9 @@ unsigned char GimeGpu::SetMonitorType(unsigned char Type)
 		}
 		//		CurrentConfig.MonitorType=MonType;
 	}
-	RepaintBorder();
 #endif
+	if (Type != QUERY)
+		RepaintBorder();
 	return MonType;
 }
 
