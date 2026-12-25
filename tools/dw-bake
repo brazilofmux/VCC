@@ -88,7 +88,7 @@ def main():
             f"os9 copy /vhd/{vhd_name},{REPO_RBF}/{m} /out/{m}"
             for m in MODULES)
         subprocess.run(
-            ["podman", "run", "--rm",
+            ["podman", "run", "--rm", "--user", "0:0",
              "-v", f"{vhd_dir}:/vhd:ro", "-v", os.getcwd() + ":/out",
              "localhost/cmoc:latest", "sh", "-c", cmds],
             check=True)

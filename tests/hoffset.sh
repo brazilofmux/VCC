@@ -5,7 +5,7 @@
 # GSCR6D, github.com/coco-workshop/gime-data).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run --headless --frames 1 tests/guest/hoffset.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/hoffset.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/hoffset"
 run() {  # cpu mode env
     local d="$W/$1-$2-$3"

@@ -10,7 +10,7 @@
 # where the mode was written.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run tests/guest/modesplt.asm >/dev/null 2>&1
+tools/coco-run tests/guest/modesplt.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/modesplt"
 for run in "0 X=1" "0 VCC_NO_JIT=1" "0 VCC_NO_BURST=1" "1 X=1" "1 VCC_NO_JIT=1"; do
     read -r cpu tier <<< "$run"

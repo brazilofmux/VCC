@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VCC=${1:-build/vcc-headless}
-tools/coco-run --headless --frames 1 tests/guest/endless.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/endless.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/endless"
 run() {  # cpu ramsize mode
     local d="$W/$1-$2-$3"

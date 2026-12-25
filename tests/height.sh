@@ -5,7 +5,7 @@
 # screen must be the one that height gives when it is set first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run --headless --frames 1 tests/guest/height.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/height.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/height"
 run() {  # name cpu keys
     mkdir -p "$W/$1"; cp "$W/height.dsk" "$W/$1/"; rm -f "$W/$1/shot.bmp"

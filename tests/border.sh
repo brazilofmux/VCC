@@ -19,7 +19,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:-build/vcc-headless}"
-tools/coco-run tests/guest/border.asm >/dev/null 2>&1
+tools/coco-run tests/guest/border.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/border"
 one() {
     cpu=$1; tier=$2; w="$W/$cpu-$tier"; mkdir -p "$w"; cp "$W/border.dsk" "$w/"

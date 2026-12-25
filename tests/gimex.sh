@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 bad() { echo "  FAIL: $1"; exit 1; }
 W="${TMPDIR:-/tmp}/coco-run"
 VCC=${VCC_BIN:-build/vcc-headless}
-tools/coco-run tests/guest/gimex.asm >/dev/null 2>&1
+tools/coco-run tests/guest/gimex.asm >/dev/null
 
 run() {  # name cpu gimex tier
     local d="$W/gimex/$1"; mkdir -p "$d"; cp "$W/gimex/gimex.dsk" "$d/disk.dsk"

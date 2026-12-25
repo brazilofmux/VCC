@@ -26,7 +26,7 @@ for c in list(range(64)) + list(range(80, 112)):
         sys.exit(f"  FAIL: character {k} differs between cc2font.h and cc3font.h")
 print("  ok: one font")
 PY
-tools/coco-run --headless --frames 1 tests/guest/narrow.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/narrow.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/narrow"
 run() {  # GIME revision, $FF99, $FF9E
     local d="$W/$1-$2-$3"; mkdir -p "$d"; cp "$W/narrow.dsk" "$d/"; rm -f "$d/shot.bmp"
