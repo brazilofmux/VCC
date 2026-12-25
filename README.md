@@ -167,7 +167,7 @@ For any of those, use [VCC on Windows](https://github.com/VCCE/VCC/releases).
 
 ## Building on Linux
 
-Debian/Ubuntu names; any distribution with CMake 3.16+, a C++17
+Debian/Ubuntu names; any distribution with CMake 3.20+, a C++17
 compiler and SDL2's development package will do:
 
 ```sh

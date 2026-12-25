@@ -20,6 +20,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "BuildConfig.h"
 #include "Event.h"
 #include <assert.h>
+#include <algorithm>
 
 namespace VCC
 {
