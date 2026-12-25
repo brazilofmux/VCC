@@ -204,8 +204,24 @@ struct GimeGpu
 			RowLine = count;
 	}
 
+	// The same as `count` calls of NextPictureLine, for lines that aren't drawn.
 	void NextPictureLines(int count)
 	{
+		// To the end of this row, and through one whole row: after that every row
+		// is as long, and leaves RowLowHalf the same.
+		int lines = 0;		// in the last row
+		for (int rows = 0; count > 0 && rows < 2; --count)
+		{
+			lines = RowDue ? 1 : lines + 1;
+			NextPictureLine();
+			if (RowDue) ++rows;
+		}
+		if (count > 0 && RowDue)
+		{
+			for (int rows = count / lines; rows > 0; --rows)
+				NextRow();
+			count %= lines;
+		}
 		while (count-- > 0)
 			NextPictureLine();
 	}
