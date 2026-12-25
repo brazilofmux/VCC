@@ -382,10 +382,12 @@ void CoCoGimeHsyncArm()
 // Nanoseconds into the CPU slice of the guest access now executing. The live
 // cycle count excludes the running instruction, whose access is on its last
 // cycle: 4 cycles in for an extended LDA or STA, at most one less for the
-// direct and short indexed forms.
+// direct and short indexed forms. A 16-bit store writes its second byte a cycle
+// after the first.
+bool gSecondByte = false;
 static double AccessNanos()
 {
-	constexpr int accessOffset = 4;
+	const int accessOffset = gSecondByte ? 5 : 4;
 	return gInCpuSlice ? SliceLiveNanos() + accessOffset / CyclesPerNano : 0.0;
 }
 

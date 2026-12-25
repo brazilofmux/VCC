@@ -25,7 +25,7 @@ tools/coco-run tests/guest/rowtest.asm >/dev/null 2>&1
 W="${TMPDIR:-/tmp}/coco-run/rowtest"
 want=(f8f33c2956f4071a378d14aa251fddb74320d49c8dffb14c02e688a22438bade
       7e07fc643267075e108b32f48278d79216ed409797fe8cb6138eb50889b76f32
-      70e442ba26fd2b0360c3320283f3e64e820141c9ac0d713644bc5cdd0ab35ddc
+      1eb56049c27de2a46209559b1ab07515f197db88044abf746d61b07795ac4f3b
       6b7b3d1530a8a0ad890e2901d639259585c350f651fcd56eebd5ac6e85e3bdc4)
 for run in "0 X=1" "0 VCC_NO_BURST=1" "1 X=1" "1 VCC_NO_JIT=1" "1 VCC_NO_BURST=1"; do
     read -r cpu tier <<< "$run"

@@ -55,8 +55,8 @@ constexpr int LeftBorderEnd(bool wide) { return LeftEdge(wide) - CountClocks; }
 // register is a dot later than the border's.
 // The GIME sends horizontal sync through two flip-flops on the clock of the
 // picture's dots, 1 to 8 of ours. The later the sync, the further left all else
-// shows. (Not confirmed on a real machine. The CPU should see sync later too,
-// which is not done here.)
+// shows. Luc Dion photographed it on a 1986 and a 1987. (The CPU should see sync
+// later too, which is not measured and not done here.)
 constexpr int BorderDot(int dotWidth) { return -187 + 4 - 2 * dotWidth; }
 constexpr int PaletteDot(int dotWidth) { return BorderDot(dotWidth) + 1; }
 

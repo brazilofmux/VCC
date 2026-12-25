@@ -43,6 +43,7 @@ void GetMMUPage(size_t page, std::array<unsigned char, 8192>& outBuffer);
 
 void MemWrite8(unsigned char,unsigned short );
 void MemWrite16(unsigned short,unsigned short );
+extern bool gSecondByte;	// in the second write of MemWrite16
 
 unsigned short MemRead16(unsigned short);
 unsigned char MemRead8(unsigned short);

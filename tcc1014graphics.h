@@ -453,6 +453,13 @@ private:
 	unsigned int& ColorOf(int which) { return which < 16 ? Palette32Bit[which] : BoarderColor32; }
 	bool CanTag() const;
 	int DotWidth() const;
+
+	// The GIME's count of the byte pairs it has read for the line goes on when
+	// the mode changes. This is how far it is from a line all in the new mode.
+	int mPairsAhead = 0;
+	int mSplitClock = 0;			// when the mode changed, in dots of the window
+	int PairPeriod() const;
+	void CountPairs(int oldPeriod);
 	void NoteColors(int dot);
 	void ReplaceTags(const unsigned int (&before)[ColorCount], unsigned int* line, unsigned int* second);
 #endif

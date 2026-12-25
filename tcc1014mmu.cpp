@@ -599,10 +599,13 @@ unsigned short MemRead16(unsigned short addr)
 	return (MemRead8(addr)<<8 | MemRead8(addr+1));
 }
 
+// The second byte is written a cycle after the first.
 void MemWrite16(unsigned short data,unsigned short addr)
 {
 	MemWrite8( data >>8,addr);
+	gSecondByte = true;
 	MemWrite8( data & 0xFF,addr+1);
+	gSecondByte = false;
 	return;
 }
 

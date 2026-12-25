@@ -6626,6 +6626,28 @@ bool GimeGpu::CanTag() const
 	return !GimeXWideMode && !((MasterMode == 192 + 1 || MasterMode == 192 + 2) && !Pmode4MonType());
 }
 
+// Dots from one pair of bytes to the next in a CoCo 3 mode, 0 in others.
+int GimeGpu::PairPeriod() const
+{
+	if (CompatMode || GimeXWideMode) return 0;
+	return (640 - 2 * HorzCenter) * 2 / (BytesperRow * (GraphicsMode ? 1 : ExtendedText));
+}
+
+// The mode has changed. The count goes up when its clock rises: the clocks of all
+// modes rise together 16 dots before the picture, and each is high for half of
+// its period. Going from one that is low to one that is high counts as well.
+// (Both dies' gates; the simulated 1986 does it, and photographs of ROWTEST on a
+// 1986 and a 1987 by Luc Dion show the result.)
+void GimeGpu::CountPairs(int oldPeriod)
+{
+	const int period = PairPeriod();
+	const int at = mSplitClock - HorzCenter + 16;
+	if (!oldPeriod || !period || at < 0) return;
+	const bool wasHigh = at % oldPeriod < oldPeriod / 2;
+	const bool isHigh = at % period < period / 2;
+	mPairsAhead += at / oldPeriod - at / period + (isHigh && !wasHigh ? 1 : 0);
+}
+
 // The clock of the picture's dots, in dots of 640: the gates of both dies.
 int GimeGpu::DotWidth() const
 {
@@ -6684,6 +6706,8 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 	// log stops at that point. Change the mode, draw the line again with the
 	// rest of the log, and put back the part before the change.
 	const unsigned char hoffset = Hoffset;
+	const unsigned int rowAddress = RowAddress;
+	mPairsAhead = 0;
 	mSplitAt = -1;
 	mCanSplit = true;
 	unsigned int colors[ColorCount];
@@ -6706,9 +6730,12 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 		std::copy_n(line, count, before[0]);
 		std::copy_n(line + pitch, count, before[1]);
 		mSplitAt = -1;
+		const int period = PairPeriod();
 		for (auto& func : mModeUpdates)
 			func();
 		mModeUpdates.clear();
+		CountPairs(period);
+		RowAddress = rowAddress + mPairsAhead * 2;
 		if (mTagged)
 			NoteColors(count);
 		mCpuLine.Pending = mCpuLine.Index < mCpuLine.Data.size();
@@ -6718,6 +6745,7 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 		std::copy_n(before[1], count, line + pitch);
 	}
 	mCanSplit = false;
+	RowAddress = rowAddress;
 	if (mTagged)
 	{
 		ProcessCpuLine(640);
@@ -10676,6 +10704,7 @@ void GimeGpu::ApplyCpuLine(unsigned int pixelx)
 		if (canSplit && !mModeUpdates.empty())
 		{
 			mSplitAt = pixelx;
+			mSplitClock = (int)floor(change.first + CoCoCycleClocks() / 2 + GimeTiming::BorderDot(2) + 0.5);
 			mCpuLine.Pending = false;
 			return;
 		}
