@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VCC=${1:-build/vcc-headless}
-tools/coco-run --headless --frames 1 tests/guest/dots.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/dots.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/dots"
 run() {  # cpu env $FF98 $FF99 register speed place step width
     local d="$W/$1-$2-$3-$4-$5-$6"; mkdir -p "$d"; cp "$W/dots.dsk" "$d/"; rm -f "$d/shot.bmp"

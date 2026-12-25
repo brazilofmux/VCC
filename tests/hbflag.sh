@@ -9,7 +9,7 @@
 # Takes the program to run, build/vcc-headless if none is given.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-COCO_CPU=0 tools/coco-run --headless --frames 1 tests/guest/hbflag.asm >/dev/null 2>&1
+COCO_CPU=0 tools/coco-run --headless --frames 1 tests/guest/hbflag.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/hbflag"; BIN="${1:-build/vcc-headless}"
 run() {  # cpu, GIME revision, tier
     local d="$W/$1-$2-$3"; mkdir -p "$d"; cp "$W/hbflag.dsk" "$d/"; rm -f "$d/screen.txt"

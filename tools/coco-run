@@ -12,6 +12,8 @@
 # companion .c files that have no main() (chacha.c, os9sys.c, ...)
 # is compiled together. The build runs in the local cmoc podman
 # container; the result lands on a fresh DECB disk image.
+# (--user 0:0: under rootless podman that is you. The image's own user
+# can't write to your folder on Linux.)
 # In --sdl mode your normal vcc.ini drives the machine and the new disk
 # mounts via the VCC_DISK1 env override, with the LOADM/LOAD command on
 # the clipboard ready for Cmd+V. In --headless mode a minimal config
@@ -29,7 +31,7 @@ while [ $# -gt 0 ]; do
         --headless) MODE=headless ;;
         --os9)      TARGET=os9 ;;
         --frames)   FRAMES="$2"; shift ;;
-        -h|--help)  sed -n '2,16p' "$0"; exit 0 ;;
+        -h|--help)  sed -n '2,18p' "$0"; exit 0 ;;
         *)          SRC="$1" ;;
     esac
     shift
@@ -74,7 +76,7 @@ if [ "$TARGET" = os9 ]; then
             ls "$SRCDIR"/*.h >/dev/null 2>&1 && cp "$SRCDIR"/*.h "$WORK/" || true
             EXTRA="$(companions)"
             rm -f "$DSK"
-            podman run --rm -v "$WORK":/work localhost/cmoc:latest sh -c "
+            podman run --rm --user 0:0 -v "$WORK":/work localhost/cmoc:latest sh -c "
                 cd /work &&
                 cmoc --os9 -o $MOD '$BASE'$EXTRA &&
                 os9 format -e -t35 -ss -dd -q '$(basename "$DSK")' &&
@@ -91,7 +93,7 @@ $MOD
             # basic09 pathlist invocation loads AND runs it.
             cp "$SRC" "$WORK/$MOD.b09"
             rm -f "$DSK"
-            podman run --rm -v "$WORK":/work localhost/cmoc:latest sh -c "
+            podman run --rm --user 0:0 -v "$WORK":/work localhost/cmoc:latest sh -c "
                 cd /work &&
                 os9 format -e -t35 -ss -dd -q '$(basename "$DSK")' &&
                 os9 copy -l $MOD.b09 '$(basename "$DSK")',$MOD.b09"
@@ -135,7 +137,7 @@ case "$EXT" in
         cp "$SRC" "$WORK/"
         ls "$SRCDIR"/*.h >/dev/null 2>&1 && cp "$SRCDIR"/*.h "$WORK/" || true
         EXTRA="$(companions)"
-        podman run --rm -v "$WORK":/work localhost/cmoc:latest \
+        podman run --rm --user 0:0 -v "$WORK":/work localhost/cmoc:latest \
             sh -c "cd /work && cmoc -o $NAME.BIN '$BASE'$EXTRA && writecocofile '$(basename "$DSK")' $NAME.BIN"
         LOADER="LOADM\"$NAME\"
 EXEC
@@ -144,7 +146,7 @@ EXEC
         ;;
     asm|s)
         cp "$SRC" "$WORK/"
-        podman run --rm -v "$WORK":/work localhost/cmoc:latest \
+        podman run --rm --user 0:0 -v "$WORK":/work localhost/cmoc:latest \
             sh -c "cd /work && lwasm --decb -o $NAME.BIN '$BASE' && writecocofile '$(basename "$DSK")' $NAME.BIN"
         LOADER="LOADM\"$NAME\"
 EXEC
@@ -153,7 +155,7 @@ EXEC
         ;;
     bas)
         cp "$SRC" "$WORK/$NAME.BAS"
-        podman run --rm -v "$WORK":/work localhost/cmoc:latest \
+        podman run --rm --user 0:0 -v "$WORK":/work localhost/cmoc:latest \
             sh -c "cd /work && writecocofile --newlines '$(basename "$DSK")' $NAME.BAS"
         LOADER="LOAD\"$NAME\"
 RUN

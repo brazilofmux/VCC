@@ -23,7 +23,7 @@
 #     may be drawn off by up to 16 dots for a few lines.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run tests/guest/hsint.asm >/dev/null 2>&1
+tools/coco-run tests/guest/hsint.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/hsint"
 for cpu in 0 1; do
 cat > "$W/run.ini" <<INI

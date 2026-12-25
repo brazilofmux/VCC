@@ -21,7 +21,7 @@
 # fails; one that is meant needs a new reading from real hardware.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run tests/guest/rowtest.asm >/dev/null 2>&1
+tools/coco-run tests/guest/rowtest.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/rowtest"
 want=(f8f33c2956f4071a378d14aa251fddb74320d49c8dffb14c02e688a22438bade
       7e07fc643267075e108b32f48278d79216ed409797fe8cb6138eb50889b76f32

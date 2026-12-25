@@ -30,7 +30,7 @@ ok "dw-bake (bake + idempotence)"
 
 # 2. Two served disks; drive 1 pre-loaded from the Mac side.
 printf 'HELLO FROM THE MAC SIDE\n' > "$W/hello.txt"
-podman run --rm -v "$W":/work localhost/cmoc:latest sh -c '
+podman run --rm --user 0:0 -v "$W":/work localhost/cmoc:latest sh -c '
     cd /work &&
     os9 format -e -t35 -ss -dd -q dw0.dsk &&
     os9 format -e -t35 -ss -dd -q dw1.dsk &&
@@ -75,7 +75,7 @@ ok "Mac -> OS-9 (list /x1/hello.txt)"
 
 run write.txt $'echo FROM THE COCO >/x1/note.txt\n~~~~~~dir /x1\n~~~~~~~~~~'
 grep -q 'note.txt' "$W/write.txt" || bad "OS-9 note.txt not in /x1 dir"
-podman run --rm -v "$W":/work localhost/cmoc:latest sh -c '
+podman run --rm --user 0:0 -v "$W":/work localhost/cmoc:latest sh -c '
     cd /work && os9 copy -l dw1.dsk,note.txt note.out' >/dev/null
 grep -qi 'from the coco' "$W/note.out" || bad "OS-9 -> Mac write over DriveWire"
 ok "OS-9 -> Mac (note.txt round-trip)"

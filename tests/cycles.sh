@@ -6,7 +6,7 @@
 # LEAX 1,X, LDA $FF03 and a long branch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools/coco-run --headless --frames 1 tests/guest/cycles.asm >/dev/null 2>&1
+tools/coco-run --headless --frames 1 tests/guest/cycles.asm >/dev/null
 W="${TMPDIR:-/tmp}/coco-run/cycles"; BIN="${1:-build/vcc-headless}"
 # measured on real chips, see tests/undoc.sh
 only09='NEG < ($01)|40
