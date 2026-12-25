@@ -853,6 +853,8 @@ static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), int 
 	const bool picture = pictureRow >= 0;
 	if (begin)
 		BeginPicture(pictureRow);
+	if (picture)
+		gGimeGpu.BeginRow();
 	(gGimeGpu.*draw)(st);
 	gGimeGpu.EndDrawing();
 	if (picture)

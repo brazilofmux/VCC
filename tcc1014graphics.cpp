@@ -6651,6 +6651,66 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 #endif
 }
 
+// A line of a CoCo 1 or 2 mode with SAM V bits that don't fit $FF22, or with
+// $FF99 bit 4 set. Measured by Luc Dion on both chips, and in the 1986's gates.
+void GimeGpu::DrawOddLine(unsigned char *buffer, Surface32& surface, unsigned int start, unsigned int YStride, long Xpitch, bool ScanLines)
+{
+	const int dotsPerByte = 512 / BytesperRow;
+	const int colorSet = CC2VDGPiaMode & 1;
+	const int gm = (CC2VDGPiaMode & 15) >> 1;
+	for (int beam = 0; beam < BytesperRow; beam++)
+	{
+#if USE_GIME_LINELOG
+		if (beam * dotsPerByte % 16 == 0)
+			ProcessCpuLine(HorzCenter + beam * dotsPerByte);
+#endif
+		// 2 colours in 128 bytes: a dot is as wide as two of them, and is
+		// the top bit of the first
+		const bool slow = GraphicsMode && !Bpp && BytesperRow == 128;
+		unsigned char data = buffer[VidMask & (start + (unsigned char)((slow ? beam & ~1 : beam) + Hoffset))];
+		int half = 0;
+		unsigned char letter = 0;
+		if (!GraphicsMode && data < 128)
+		{
+			const unsigned char ch = data & 63;
+			const int fontLine = RowLine == 15 ? 1 : (std::min)(RowLine + 2, 11u);
+			if (data & 64)
+				letter = ntsc_round_fontdata8x12[ch * 12 + fontLine];
+			else if (LowerCase && ch < 32)
+				letter = ntsc_round_fontdata8x12[(ch + 80) * 12 + fontLine];
+			else
+				letter = ~ntsc_round_fontdata8x12[ch * 12 + fontLine];
+		}
+		else if (!GraphicsMode)
+			half = RowLowHalf ? 1 : 3;	// the bit of the left dot; the right never shows
+		for (int dot = 0; dot < dotsPerByte; dot++)
+		{
+			int color;
+			if (!GraphicsMode)
+				color = data < 128 ? (letter >> (7 - dot) & 1 ? TextFGPalette : TextBGPalette) :
+					data >> half & 1 ? data >> 4 & 7 : 8;
+			else if (slow)
+				color = 8 + 2 * colorSet + (data >> 7);
+			else if (Bpp)
+			{
+				const int pixel = data >> (6 - 2 * (dot * 4 / dotsPerByte)) & 3;
+				color = gm & 1 ? 8 + 2 * colorSet + (pixel & 1) : 4 * colorSet + pixel;
+			}
+			else
+			{
+				const int bit = 7 - dot * 8 / dotsPerByte;
+				const int pixel = data >> bit & 1;
+				// 4 colours of 1 bit: the next one is the colour's high bit
+				color = gm & 1 ? 8 + 2 * colorSet + pixel :
+					4 * colorSet + pixel + (bit ? 2 * (data >> (bit - 1) & 1) : 0);
+			}
+			surface[YStride += 1] = Palette32Bit[color];
+			if (!ScanLines)
+				surface[YStride + Xpitch] = Palette32Bit[color];
+		}
+	}
+}
+
 void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int lineCounter, int surfacePitch, bool ScanLines)
 {
 	unsigned short HorzBeam = 0;
@@ -6991,7 +7051,10 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 			case 127:
 				curr_gmode = "32 Col. Text";
 				{
-				const int fontLine = TextFontLine(y);
+				// The letters are the count's lines 0 to 7, from the font's third.
+				// A row starts at 15, and shows nothing there.
+				const int fontLine = rowLine == 15 ? 1 : (std::min)(rowLine + 2, 11u);
+				const int blockLine = RowLowHalf ? 6 : 0;
 				for (HorzBeam=0;HorzBeam<BytesperRow;HorzBeam++)
 				{										
 #if USE_GIME_LINELOG
@@ -7022,7 +7085,7 @@ void GimeGpu::UpdateScreen32To(unsigned char *buffer, unsigned int *surface, int
 						TextPalette[1] = Palette32Bit[(Character & 112) >> 4];
 						TextPalette[0] = Palette32Bit[8];
 						Character = 64 + (Character & 0xF);
-						Pixel=ntsc_round_fontdata8x12[Character*12+ (y%12)];
+						Pixel=ntsc_round_fontdata8x12[Character*12+ blockLine];
 					break;
 
 					} //END SWITCH
@@ -9878,7 +9941,9 @@ case 192+59: //Bpp=3 Sr=11
 case 192+60: //Bpp=3 Sr=12 
 case 192+61: //Bpp=3 Sr=13 
 case 192+62: //Bpp=3 Sr=14 
-case 192+63: //Bpp=3 Sr=15 
+case 192+63: // a CoCo 1 or 2 mode that isn't one of theirs
+	curr_gmode = "odd VDG mode";
+	DrawOddLine(buffer, szSurface32, Start, YStride, Xpitch, ScanLines);
 	break;
 
 } //END SWITCH
@@ -10152,27 +10217,30 @@ void GimeGpu::SetVerticalOffsetRegister(unsigned short Register)
 // above it alone.
 void GimeGpu::BeginPicture(int top, unsigned int start, unsigned char scrollReg)
 {
-	// Lines scrolled off, by lines per row and $FF9C.
-	static const unsigned int vsc[8][16] = 
-	{ 
-		{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, // 1
-		{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, // 1
-		{ 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, // 2
-		{ 0, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0 }, // 8
-		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 8, 0, 8, 0, 8, 0 }, // 9
-		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 8, 9, 0, 0 }, // 10
-		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 8, 9, 10, 0 }, // 11
-		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }, // 16
-	};
 	PictureTop = top;
 	PictureLines = LinesperScreen;
 	StartofVidram = start;
-	const unsigned int scroll = CompatMode == 0 ? vsc[CC3Vmode & 7][scrollReg & 0xF] : 0;
-	RowLine = scroll % LinesperRow;
 	RowAddress = StartofVidram;
-	if ((CC3Vmode & 7) != 7)
-		for (unsigned int rows = scroll / LinesperRow; rows > 0; --rows)
-			NextRow();
+	RowDue = false;
+	RowCodeBefore = RowCode;
+	RowLine = scrollReg & 15;
+	CountRowHalf(RowLine);
+	if (!CompatMode && RowEnds(RowLine))
+		RowLine = 0;
+}
+
+// $FF9C. The picture's first row takes it with the start address, see
+// BeginPicture. In the CoCo 1 and 2 modes every row starts from it.
+void GimeGpu::SetVerticalScroll(unsigned char data)
+{
+#if USE_GIME_LINELOG
+	if (!mImmediate)
+	{
+		PushLineUpdate([=]() { RowScroll = data & 15; });
+		return;
+	}
+#endif
+	RowScroll = data & 15;
 }
 
 void GimeGpu::SetCompatMode(unsigned char Register)
@@ -10459,6 +10527,9 @@ void GimeGpu::SetupColorSet(unsigned char set)
 		}
 		else
 		{
+			// Black, but coloured with $FF22 bit 6 set and 5 clear (Luc Dion's
+			// photos, both chips)
+			CC3BoarderColor = (CC2VDGPiaMode & 12) == 8 ? (colorSetBit ? 38 : 18) : 0;
 			switch ((colorSetBit << 1) | InvertAll)
 			{
 				case 0:
@@ -10637,7 +10708,6 @@ void GimeGpu::SetupDisplay()
 	static unsigned int CC2Bpp[8] = { 1,0,1,0,1,0,1,0 };
 	static unsigned int CC2LinesperRow[8] = { 12,3,3,2,2,1,1,1 };
 	static unsigned int CC3LinesperRow[8] = { 1,1,2,8,9,10,11,16 };
-	static unsigned int CC2BytesperRow[8] = { 16,16,32,16,32,16,32,32 };
 	static unsigned int CC3BytesperRow[8] = { 16,20,32,40,64,80,128,160 };
 	static unsigned int CC3BytesperTextRow[8] = { 32,40,32,40,64,80,64,80 };
 	static unsigned int CCPixelsperByte[4] = { 8,4,2,2 };
@@ -10646,7 +10716,6 @@ void GimeGpu::SetupDisplay()
 	static unsigned char CC2Bpp[8] = { 1,0,1,0,1,0,1,0 };
 	static unsigned char CC2LinesperRow[8] = { 12,3,3,2,2,1,1,1 };
 	static unsigned char CC3LinesperRow[8] = { 1,1,2,8,9,10,11,16 };
-	static unsigned char CC2BytesperRow[8] = { 16,16,32,16,32,16,32,32 };
 	static unsigned char CC3BytesperRow[8] = { 16,20,32,40,64,80,128,160 };
 	static unsigned char CC3BytesperTextRow[8] = { 32,40,32,40,64,80,64,80 };
 	static unsigned char CC2PaletteSet[4] = { 8,0,10,4 };
@@ -10655,6 +10724,8 @@ void GimeGpu::SetupDisplay()
 #endif
 	ExtendedText=1;
 	GimeXWideMode = false;
+	RowCode = CC3Vmode & 7;
+	bool oddOldMode = false;	// a CoCo 1 or 2 mode that isn't one of theirs
 	switch (CompatMode)
 	{
 	case 0:		//Color Computer 3 Mode
@@ -10691,11 +10762,21 @@ void GimeGpu::SetupDisplay()
 		NewStartofVidram= (512*CC2Offset)+(VerticalOffsetRegister & 0xE03F)*8; 
 		GraphicsMode=( CC2VDGPiaMode & 16 )>>4; //PIA Set on graphics clear on text
 		VresIndex = (CC3Vres & 96) >> 5;
-		LinesperRow= CC2LinesperRow[CC2VDGMode];
+		LinesperRow= GraphicsMode ? (CC2VDGMode ? CC2LinesperRow[CC2VDGMode] : 3) : 12;
 
 		if (GraphicsMode)
 		{
-			Bpp = CC2Bpp[(CC2VDGPiaMode & 15) >> 1];
+			// The SAM's V bits set the size of a row, and with $FF22 the
+			// colours. $FF99 bit 4 is not masked in these modes: rows are four
+			// times as long. Measured by Luc Dion on both chips, and in both
+			// dies' gates.
+			static const unsigned char CC2RowCode[8] = { 2,2,2,1,1,0,0,0 };
+			const int gm = (CC2VDGPiaMode & 15) >> 1;
+			const bool narrow = (CC2VDGMode & 1) != 0;
+			const bool wideRows = (CC3Vres & 16) != 0;
+			Bpp = (narrow ? gm == 0 : gm != 7) ? 1 : 0;
+			RowCode = CC2RowCode[CC2VDGMode & 7];
+			oddOldMode = wideRows || Bpp != CC2Bpp[gm];
 #if USE_GIME_LINELOG
 			SetupColorSet(CC2VDGPiaMode & 1);
 #else
@@ -10706,7 +10787,7 @@ void GimeGpu::SetupDisplay()
 				CC3BoarderColor = 63; //63 White 
 			BoarderChange = 3;
 #endif
-			BytesperRow=CC2BytesperRow[ (CC2VDGPiaMode & 15) >>1 ];
+			BytesperRow=(narrow ? 16 : 32) * (wideRows ? 4 : 1);
 #if !USE_GIME_LINELOG
 			Temp1= (CC2VDGPiaMode &1) << 1 | (Bpp & 1);
 			PaletteIndex=CC2PaletteSet[Temp1];
@@ -10715,7 +10796,9 @@ void GimeGpu::SetupDisplay()
 		else
 		{	//Setup for 32x16 text Mode
 			Bpp=0;
-			BytesperRow=32;
+			RowCode=6;
+			oddOldMode = (CC3Vres & 16) != 0;
+			BytesperRow=oddOldMode ? 64 : 32;
 			InvertAll= (CC2VDGPiaMode & 4)>>2;
 			LowerCase= (CC2VDGPiaMode & 2)>>1;
 #if USE_GIME_LINELOG
@@ -10772,6 +10855,8 @@ void GimeGpu::SetupDisplay()
 	const bool slowDots = GraphicsMode && !CompatMode && !GimeXWideMode && Bpp == 0 && BytesperRow >= 128;
 	if (slowDots)
 		PixelsperLine = BytesperRow / 2;
+	if (oddOldMode)
+		PixelsperLine = 512;
 
 	if (PixelsperLine % 40)
 	{
@@ -10792,6 +10877,7 @@ void GimeGpu::SetupDisplay()
 	NewStartofVidram =(NewStartofVidram & VidMask)+DistoOffset; //DistoOffset for 2M configuration
 	MasterMode= (GraphicsMode <<7) | (CompatMode<<6)  | ((Bpp & 3)<<4) | (Stretch & 15);
 	if (slowDots) MasterMode |= 15;
+	if (oddOldMode) MasterMode = 192 + 63;	// see DrawOddLine
 #if USE_GIME_LINELOG
 	const int hres = (CC3Vres >> 2) & (CompatMode ? 6 : 7);	// no 40/80 columns in CoCo 2 mode
 	const bool wide = hres & 1;
@@ -10826,6 +10912,9 @@ void GimeGpu::GimeReset()
 	HorzOffsetReg=0;
 	RowAddress=0;
 	RowLine=0;
+	RowDue=false;
+	RowLowHalf=false;
+	RowScroll=0;
 	DistoOffset=0;
 	MakeRGBPalette();
 	MakeCMPpalette();

@@ -384,7 +384,8 @@ void GimeWrite(unsigned char port,unsigned char data)
 
 	case 0x9C:
 		log("VSC: %d", bits(0, 3));
-		break;	// see GimeVerticalScroll
+		gGimeGpu.SetVerticalScroll(data);	// for the first row, see GimeVerticalScroll
+		break;
 
 	case 0x9D:
 	case 0x9E:

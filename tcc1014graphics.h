@@ -71,7 +71,12 @@ struct GimeGpu
 	unsigned char Hoffset = 0;
 	unsigned char NewHoffset = 0;
 	unsigned int RowAddress = 0;	// video memory address of the row being drawn
-	unsigned int RowLine = 0;		// line within that row
+	unsigned int RowLine = 0;		// the GIME's count of lines in that row, 0 to 15
+	unsigned char RowCode = 0;		// when a row ends, see RowEnds
+	unsigned char RowCodeBefore = 0;	// as the line before ended
+	bool RowDue = false;			// a row has ended: RowLine is taken anew
+	bool RowLowHalf = false;		// this line shows the lower half of blocks
+	unsigned char RowScroll = 0;	// $FF9C
 	int PictureTop = 0;				// where this frame's picture was begun,
 	int PictureLines = 0;			// and its height, once it has ended
 	unsigned char UnderlineRow = 0;
@@ -145,30 +150,70 @@ struct GimeGpu
 #endif
 	}
 
-	void NextPictureLine()
+	// Whether a row ends as the count gets here, by the lines per row code of
+	// $FF98. The gates look at these bits only (both dies). Code 7 is one row,
+	// repeated down the screen.
+	bool RowEnds(unsigned int count) const
 	{
-		if (++RowLine < LinesperRow)
-			return;
-		RowLine = 0;
-		if ((CC3Vmode & 7) != 7)	// one row, repeated down the screen
-			NextRow();
+		switch (RowCode)
+		{
+		case 0: return true;
+		case 1: return (count & 1) != 0;
+		case 2: return (count & 2) != 0;
+		case 3: return (count & 8) != 0;
+		case 4: return (count & 9) == 9;
+		case 5: return (count & 10) == 10;
+		case 6: return (count & 11) == 11;
+		default: return false;
+		}
 	}
 
-	// The same as `count` calls of NextPictureLine.
+	// Which half of a semigraphics block shows is a latch: a count of 5, 7 or 13
+	// sets the lower half and 15 the upper, though the row may end there.
+	void CountRowHalf(unsigned int count)
+	{
+		if (RowCode != 6) return;
+		if (count == 15) RowLowHalf = false;
+		else if ((count & 5) == 5) RowLowHalf = true;
+	}
+
+	// A new row starts at 0. In the CoCo 1 and 2 modes it starts at $FF9C, where
+	// BASIC leaves 15, so its rows have a line more than the code says.
+	void BeginRow()
+	{
+		if (!RowDue) return;
+		RowDue = false;
+		RowLine = CompatMode ? RowScroll : 0;
+		CountRowHalf(RowLine);
+	}
+
+	void NextPictureLine()
+	{
+		BeginRow();
+		const unsigned int count = (RowLine + 1) & 15;
+		CountRowHalf(count);
+		// A new code in the middle of a CoCo 3 row can say that this line was its
+		// last. The gates of both dies would go by the next count alone, which
+		// makes the last number on ROWTEST's screen 3 043. Craig Allsop's CoCo 3
+		// shows 044.
+		const bool changed = RowCode != RowCodeBefore && !CompatMode;
+		RowCodeBefore = RowCode;
+		if (RowEnds(count) || (changed && RowEnds(RowLine)))
+		{
+			NextRow();
+			RowDue = true;
+		}
+		else
+			RowLine = count;
+	}
+
 	void NextPictureLines(int count)
 	{
-		const int perRow = LinesperRow > 1 ? LinesperRow : 1;
-		const int left = (int)RowLine + 1 < perRow ? perRow - (int)RowLine : 1;	// in this row
-		if (count < left)
-		{
-			RowLine += count;
-			return;
-		}
-		RowLine = (count - left) % perRow;
-		if ((CC3Vmode & 7) != 7)
-			for (int rows = 1 + (count - left) / perRow; rows > 0; --rows)
-				NextRow();
+		while (count-- > 0)
+			NextPictureLine();
 	}
+
+	void SetVerticalScroll(unsigned char data);
 
 	unsigned int GetYStride(int y, unsigned int pitch)
 	{
@@ -233,6 +278,7 @@ struct GimeGpu
 	void UpdateScreen16(SystemState* USState16);
 	void UpdateScreen24(SystemState* /*USState24*/);
 	void UpdateScreen32(SystemState* USState32);
+	void DrawOddLine(unsigned char* buffer, Surface32& surface, unsigned int start, unsigned int YStride, long Xpitch, bool ScanLines);
 	void UpdateScreen32To(unsigned char* buffer, unsigned int* surface, int lineCounter, int surfacePitch, bool scanLines);
 
 #if USE_GIME_LINELOG

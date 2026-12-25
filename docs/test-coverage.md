@@ -41,11 +41,11 @@ ourselves is worth more.
 | Reading registers the GIME does not drive | ◐ | `gimeread`, 2M only | Luc Dion's readings of both chips, Craig's MMU1 (his expected 512K output) and GIMESCOR; the 6309 not measured |
 | GIME-X, and the 1987 GIME timer | ◐ | `gimex` | upstream VCC, no hardware |
 | Text, 32, 40 and 80 columns | ◐ | `smoke` reads characters, not pixels | |
-| CoCo 2 graphics modes | ○ | PMODE 4 | |
+| CoCo 1 and 2 modes: colours, row sizes, semigraphics, text border, with mismatched SAM and VDG settings, `$FF9C` and `$FF99` bit 4 | ● | `oldmodes`; not the letters, nor changes inside a frame | tables measured on real 1986 and 1987 chips (Luc Dion); the 1986 die |
 | CoCo 3 graphics modes | ◐ | those `ct3` uses; `slowdots`; `narrow` (rows of 16 to 40 bytes, CRES = 3) | CT3; the 1986 die and a photo of a 1987 (Daniel Spears); Luc Dion's measurements |
 | Palette and border changes mid-line | ● | `raster`, `hsint`, `ct3` | CT3, upstream |
 | Mode changes mid-frame | ● | `modesplt`, `rowtest` | a real CoCo 3 (Craig) |
-| Row heights and row addressing | ● | `rowtest`, `modesplt` | a real CoCo 3 (Craig) |
+| Row heights and row addressing | ● | `rowtest`, `modesplt` | a real CoCo 3 (Craig). Text to one-line graphics in the middle of a row follows that machine (`rowtest` screen 3 ends at 044); the dies' gates give 043 |
 | When the start address and vertical scroll are taken | ● | `startadr` | real 1986 and 1987 chips (Luc Dion) |
 | Instruction cycle counts that were wrong | ● | `cycles` | two published tables, no hardware |
 | Undocumented 6809 opcodes | ◐ | `undoc`, `cycles` | published measurements of real chips; not `$18`'s cycles, unprefixed `$3E`, the halting opcodes, or the flags after an unprefixed store immediate |
@@ -55,7 +55,7 @@ ourselves is worth more.
 | How soon the CPU sees an interrupt | ● | `fscount`, `ct3`, `hoffset`, `hsint` | real 1986 (CT3) and 1987 chips |
 | Sync and border positions on the 1987 GIME, 60 Hz | ● | `gvpos`, `ct3` with REV=1 | a real 1987 chip (Daniel Spears; Craig Allsop ran CT3 on one: sets 1 and 3 hold still, 2 flickers) |
 | When the horizontal offset is taken | ● | `hoffset` | a real 1987 chip (Daniel Spears) |
-| Vertical scroll register | ◐ | `rowtest` (a change part way down); the table itself is Craig's | a real CoCo 3 |
+| Vertical scroll register | ◐ | `rowtest` (a change part way down), `oldmodes` | a real CoCo 3; CoCo 3 values past the row's height from both dies' gates only |
 | Artifact colors, composite | — | | |
 
 ## Input and sound
