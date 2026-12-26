@@ -3787,9 +3787,10 @@ void Divq_M(const DecodedInst* inst)
 	}
 
 	temp32 = Q_REG;
-	stemp32 = (signed int)temp32 / (signed short int)postword;
+	// 64 bits: $80000000 / -1 does not fit in 32, and x86 hosts trap on it
+	const long long quotient = (long long)(signed int)temp32 / (signed short int)postword;
 
-	if ((stemp32 > 65535) || (stemp32 < -65536)) //Abort
+	if ((quotient > 65535) || (quotient < -65536)) //Abort
 	{
 		cc[V] = 1;
 		cc[N] = 0;
@@ -3800,11 +3801,12 @@ void Divq_M(const DecodedInst* inst)
 	}
 
 	D_REG = (unsigned short)((signed int)temp32 % (signed short int)postword);
-	W_REG = stemp32;
-	if ((stemp16 > 32767) || (stemp16 < -32768)) 
+	W_REG = (unsigned short)quotient;
+	if ((quotient > 32767) || (quotient < -32768)) 
 	{
 		cc[V] = 1;
 		cc[N] = 1;
+		cc[Z] = 0;
 	}
 	else
 	{
@@ -3812,7 +3814,7 @@ void Divq_M(const DecodedInst* inst)
 		cc[N] = NTEST16(W_REG);
 		cc[V] = 0;
 	}
-	cc[C] = B_REG & 1;
+	cc[C] = F_REG & 1;
 	CycleCounter+=34;
 }
 
@@ -3956,9 +3958,10 @@ void Divq_D(const DecodedInst* inst)
 	}
 
 	temp32 = Q_REG;
-	stemp32 = (signed int)temp32 / (signed short int)postword;
+	// 64 bits: $80000000 / -1 does not fit in 32, and x86 hosts trap on it
+	const long long quotient = (long long)(signed int)temp32 / (signed short int)postword;
 
-	if ((stemp32 > 65535) || (stemp32 < -65536)) //Abort
+	if ((quotient > 65535) || (quotient < -65536)) //Abort
 	{
 		cc[V] = 1;
 		cc[N] = 0;
@@ -3969,11 +3972,12 @@ void Divq_D(const DecodedInst* inst)
 	}
 
 	D_REG = (unsigned short)((signed int)temp32 % (signed short int)postword);
-	W_REG = stemp32;
-	if ((stemp16 > 32767) || (stemp32 < -32768)) 
+	W_REG = (unsigned short)quotient;
+	if ((quotient > 32767) || (quotient < -32768)) 
 	{
 		cc[V] = 1;
 		cc[N] = 1;
+		cc[Z] = 0;
 	}
 	else
 	{
@@ -3981,7 +3985,7 @@ void Divq_D(const DecodedInst* inst)
 		cc[N] = NTEST16(W_REG);
 		cc[V] = 0;
 	}
-	cc[C] = B_REG & 1;
+	cc[C] = F_REG & 1;
   CycleCounter+=NatEmuCycles3635;
 }
 
@@ -4125,9 +4129,10 @@ void Divq_X(const DecodedInst* inst)
   }
 
   temp32 = Q_REG;
-  stemp32 = (signed int)temp32 / (signed short int)postword;
+  // 64 bits: $80000000 / -1 does not fit in 32, and x86 hosts trap on it
+	const long long quotient = (long long)(signed int)temp32 / (signed short int)postword;
 
-  if ((stemp32 > 65535) || (stemp32 < -65536)) //Abort
+  if ((quotient > 65535) || (quotient < -65536)) //Abort
   {
     cc[V] = 1;
     cc[N] = 0;
@@ -4138,11 +4143,12 @@ void Divq_X(const DecodedInst* inst)
   }
 
   D_REG = (unsigned short)((signed int)temp32 % (signed short int)postword);
-  W_REG = stemp32;
-  if ((stemp16 > 32767) || (stemp16 < -32768))
+  W_REG = (unsigned short)quotient;
+  if ((quotient > 32767) || (quotient < -32768))
   {
     cc[V] = 1;
     cc[N] = 1;
+    cc[Z] = 0;
   }
   else
   {
@@ -4150,7 +4156,7 @@ void Divq_X(const DecodedInst* inst)
     cc[N] = NTEST16(W_REG);
     cc[V] = 0;
   }
-  cc[C] = B_REG & 1;
+  cc[C] = F_REG & 1;
   CycleCounter += 36;
 }
 
@@ -4294,9 +4300,10 @@ void Divq_E(const DecodedInst* inst)
   }
 
   temp32 = Q_REG;
-  stemp32 = (signed int)temp32 / (signed short int)postword;
+  // 64 bits: $80000000 / -1 does not fit in 32, and x86 hosts trap on it
+	const long long quotient = (long long)(signed int)temp32 / (signed short int)postword;
 
-  if ((stemp32 > 65535) || (stemp32 < -65536)) //Abort
+  if ((quotient > 65535) || (quotient < -65536)) //Abort
   {
     cc[V] = 1;
     cc[N] = 0;
@@ -4307,11 +4314,12 @@ void Divq_E(const DecodedInst* inst)
   }
 
   D_REG = (unsigned short)((signed int)temp32 % (signed short int)postword);
-  W_REG = stemp32;
-  if ((stemp16 > 32767) || (stemp16 < -32768))
+  W_REG = (unsigned short)quotient;
+  if ((quotient > 32767) || (quotient < -32768))
   {
     cc[V] = 1;
     cc[N] = 1;
+    cc[Z] = 0;
   }
   else
   {
@@ -4319,7 +4327,7 @@ void Divq_E(const DecodedInst* inst)
     cc[N] = NTEST16(W_REG);
     cc[V] = 0;
   }
-  cc[C] = B_REG & 1;
+  cc[C] = F_REG & 1;
   CycleCounter += NatEmuCycles3736;
 }
 
