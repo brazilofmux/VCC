@@ -89,6 +89,20 @@ namespace
 		// CTRL combos; underscore (OS-9 filenames use it) is CTRL+'-'.
 		case '_':  key = {5, 5, false, true}; return true;
 		case '\x1b': key = {2, 6, false}; return true;   // BREAK
+		// The arrows, by the codes that OS-9 has for them: plain, shifted
+		// and with CTRL. (Down is 0x0b, as 0x0a is ENTER.)
+		case 0x0c: key = {3, 3, false, false}; return true;
+		case 0x0b: key = {4, 3, false, false}; return true;
+		case 0x08: key = {5, 3, false, false}; return true;
+		case 0x09: key = {6, 3, false, false}; return true;
+		case 0x1c: key = {3, 3, true, false}; return true;
+		case 0x1a: key = {4, 3, true, false}; return true;
+		case 0x18: key = {5, 3, true, false}; return true;
+		case 0x19: key = {6, 3, true, false}; return true;
+		case 0x13: key = {3, 3, false, true}; return true;
+		case 0x12: key = {4, 3, false, true}; return true;
+		case 0x10: key = {5, 3, false, true}; return true;
+		case 0x11: key = {6, 3, false, true}; return true;
 		}
 		return false;   // unsupported character: skipped
 	}
