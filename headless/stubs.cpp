@@ -88,6 +88,7 @@ namespace
 		// NitrOS-9's CoCo 3 keydrv reaches the missing ASCII through
 		// CTRL combos; underscore (OS-9 filenames use it) is CTRL+'-'.
 		case '_':  key = {5, 5, false, true}; return true;
+		case '\x1b': key = {2, 6, false}; return true;   // BREAK
 		}
 		return false;   // unsupported character: skipped
 	}
