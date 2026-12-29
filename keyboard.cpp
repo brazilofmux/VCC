@@ -42,6 +42,7 @@
 #include "defines.h"
 #include "keyboard.h"
 #include "mc6821.h"
+#include "coco3.h"
 #include "tcc1014registers.h"
 #include "Vcc.h"
 #include "joystickinput.h"
@@ -78,9 +79,7 @@ constexpr auto KBTABLE_ENTRY_COUNT = 100u;
 // Simulated Keypresses for Clipboard pasting.
 std::queue<unsigned char> PasteInputQueue;
 #if !USE_NEWTIMING
-LARGE_INTEGER Frequency;
-LARGE_INTEGER LastAdvance;
-double PasteDelay = 0.008;		// This is the interkey delay in seconds - it sets the time between KEYDOWN and KEYUP
+unsigned int LastAdvance;		// The frame of the last step of a paste
 #endif
 
 int CurrentThrottle = 0;
@@ -439,10 +438,6 @@ int keyTransCompare(const void * e1, const void * e2)
 */
 void vccKeyboardBuildRuntimeTable(keyboardlayout_e keyBoardLayout)
 {
-	// Ensure performance counter frequency is initialized for keyboard scan throttling
-	if (Frequency.QuadPart == 0)
-		QueryPerformanceFrequency(&Frequency);
-
 	int Index1 = 0;
 	int Index2 = 0;
 	const keytranslationentry_t *		keyLayoutTable = nullptr;
@@ -583,8 +578,7 @@ void PasteIntoQueue(const std::string& txt)
 	CurrentThrottle = SetSpeedThrottle(QUERY);
 	SetSpeedThrottle(0);
 #else
-	QueryPerformanceFrequency(&Frequency);
-	QueryPerformanceCounter(&LastAdvance);
+	LastAdvance = gFrameCount;
 	CurrentPasteState = PasteState::KeyDown;
 	CurrentThrottle = SetSpeedThrottle(QUERY);
 	SetSpeedThrottle(0);
@@ -614,18 +608,15 @@ bool GetNextScanInPasteQueue()
 #if USE_NEWTIMING
 	if (KeyboardDelay()) return true;
 #else
-	// Get the Current Tick
-	LARGE_INTEGER now;
-	QueryPerformanceCounter(&now);
-
-	// Time to advance state?
-	float elapsed = (now.QuadPart - LastAdvance.QuadPart) / (float)Frequency.QuadPart;
-	if (elapsed < PasteDelay)
+	// Time to advance state? By the CoCo's frames, two with the key down and
+	// two without: the PC's clock lost keys when the frames took long.
+	const unsigned int wait = (CurrentPasteState == PasteState::KeyUp) ? 2 : 1;
+	if (gFrameCount - LastAdvance < wait)
 	{
 		return false;
 	}
 
-	LastAdvance = now;
+	LastAdvance = gFrameCount;
 #endif
 	switch (CurrentPasteState)
 	{

@@ -23,9 +23,10 @@ This file is part of VCC (Virtual Color Computer).
 // Machine bootstrap is shared with the SDL shell (shell/machine.cpp);
 // the same vcc.ini drives both.
 //
-// Usage: vcc-headless [rom-path] [frames] [text-to-type]
+// Usage: vcc-headless [-z] [rom-path] [frames] [text-to-type]
 //        (text is typed starting at frame 150; "\n" means ENTER and
-//        "~" pauses one second)
+//        "~" pauses one second; -z starts the debug server, see
+//        shell/debug_server.h)
 // Env:   VCC_FRAMESKIP=N   render every Nth frame (CPU-bound benches)
 //        VCC_MONITOR_FRAMES=N[,M]  change to the other monitor at frame N
 //        (and back at frame M), as F6 does
@@ -33,6 +34,7 @@ This file is part of VCC (Virtual Color Computer).
 
 #include "shell/machine.h"
 #include "shell/text_codec.h"
+#include "shell/debug_server.h"
 #include "defines.h"
 #include "MachineDefs.h"
 #include "tcc1014mmu.h"
@@ -120,6 +122,7 @@ static void DebugBreakpoint(int frame)
 
 int main(int argc, char** argv)
 {
+	argc = VccShell::DebugServerOptions(argc, argv);
 	// No ROM argument: leave the override empty so the shell falls back
 	// to the ExternalBasicImage path in vcc.ini, same as vcc-sdl.
 	if (argc > 1)
@@ -167,6 +170,7 @@ int main(int argc, char** argv)
 	if (const char* list = std::getenv("VCC_MONITOR_FRAMES"))
 		std::sscanf(list, "%d,%d", &monitor_frames[0], &monitor_frames[1]);
 
+	VccShell::StartDebugServer();
 	double emulated = 0;
 	const auto start = std::chrono::steady_clock::now();
 	for (int i = 0; i < frames; ++i)
@@ -182,6 +186,7 @@ int main(int argc, char** argv)
 		if (i == monitor_frames[0] || i == monitor_frames[1])
 			gGimeGpu.SetMonitorType(!gGimeGpu.SetMonitorType(QUERY));
 		HeadlessKeyboardTick();
+		VccShell::HandleReset();
 		{ LARGE_INTEGER now; RenderFrame(&EmuState, now); }
 		DebugBreakpoint(i);
 		emulated += 1 / CoCoFrameRate();
@@ -196,6 +201,7 @@ int main(int argc, char** argv)
 		}
 	}
 	const auto end = std::chrono::steady_clock::now();
+	VCC::EnableDebugServer(false);
 
 	const double wall = std::chrono::duration<double>(end - start).count();
 	const double ratio = (wall > 0.0) ? emulated / wall : 0.0;

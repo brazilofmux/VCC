@@ -36,6 +36,7 @@ This file is part of VCC (Virtual Color Computer).
 
 #include "shell/machine.h"
 #include "shell/text_codec.h"
+#include "shell/debug_server.h"
 #include "defines.h"
 #include "coco3.h"
 #include "pakinterface.h"
@@ -89,11 +90,16 @@ size_t      gPasteIndex = 0;
 int         gPastePhase = 0;
 constexpr int kPasteHold = 2;
 constexpr int kPasteGap  = 1;
+bool        gScanned = false;     // the CoCo has read the keyboard
 
 void PasteTick()
 {
 	if (gPasteIndex >= gPasteQueue.size())
 		return;
+	// Hold a key until it is read: BASIC doesn't look while it stores a line
+	if (gPastePhase < kPasteHold && !gScanned)
+		return;
+	gScanned = false;
 	if (++gPastePhase >= kPasteHold + kPasteGap)
 	{
 		gPastePhase = 0;
@@ -278,6 +284,7 @@ bool CocoKeyForEvent(const SDL_Keysym& sym, CocoKey& out)
 // emulation (same thread as the SDL event pump) - no locking needed.
 extern "C" unsigned char vccKeyboardGetScan(unsigned char Col)
 {
+	gScanned = true;
 	uint8_t rollover[8] = {};
 	bool force = false, suppress = false;
 	for (const auto& [keycode, key] : gPressed)
@@ -337,6 +344,14 @@ void FlushAudioBuffer(unsigned int* buffer, unsigned int bytes)
 	SDL_QueueAudio(gAudioDev, buffer, bytes);
 }
 
+// Text the debug server types.
+void QueueText(const char* text)
+{
+	gPasteQueue.erase(0, gPasteIndex);
+	gPasteIndex = 0;
+	gPasteQueue += text;
+}
+
 int GetFreeBlockCount()
 {
 	if (gAudioDev == 0)
@@ -367,6 +382,7 @@ int main(int argc, char** argv)
 {
 	SDL_SetMainReady();
 
+	argc = VccShell::DebugServerOptions(argc, argv);
 	if (argc > 1)
 		std::snprintf(VccShell::RomPathOverride,
 		              sizeof(VccShell::RomPathOverride), "%s", argv[1]);
@@ -446,7 +462,7 @@ int main(int argc, char** argv)
 		}
 	};
 
-	while (running)
+	auto pump_events = [&]
 	{
 		SDL_Event ev;
 		while (SDL_PollEvent(&ev))
@@ -597,18 +613,44 @@ int main(int argc, char** argv)
 				break;
 			}
 		}
+	};
 
+	auto present = [&]
+	{
+		SDL_UpdateTexture(texture, nullptr, VccShell::Framebuffer, 640 * 4);
+		SDL_RenderClear(renderer);
+		SDL_RenderCopy(renderer, texture, nullptr, nullptr);
+		SDL_RenderPresent(renderer);
+	};
+
+	// The debugger has stopped the CPU, inside RenderFrame: keep the window
+	// alive, and let the CPU go when it is closed.
+	VCC::gDebugWait = [&]
+	{
+		pump_events();
+		if (!running)
+			VCC::StopDebugServer();
+		present();
+		SDL_Delay(10);
+	};
+	VccShell::StartDebugServer();
+
+	while (running)
+	{
+		pump_events();
 		PasteTick();
+		VccShell::HandleReset();
 		{ LARGE_INTEGER now; RenderFrame(&EmuState, now); }
 		++frames;
 		++fps_frames;
 		if (shot_file != nullptr && frames == shot_frame)
 			save_shot(shot_file);
 
-		SDL_UpdateTexture(texture, nullptr, VccShell::Framebuffer, 640 * 4);
-		SDL_RenderClear(renderer);
-		SDL_RenderCopy(renderer, texture, nullptr, nullptr);
-		SDL_RenderPresent(renderer);
+		// The debugger takes the throttle off to get to the entry point:
+		// don't wait for the screen each frame then.
+		const bool fast = turbo || !EmuState.Throttle;
+		if (EmuState.Throttle || frames % 16 == 0)
+			present();
 
 		// Title: fps + machine status, once a second.
 		const auto now = clock::now();
@@ -625,7 +667,7 @@ int main(int argc, char** argv)
 		}
 
 		// Pace to the CoCo's frame rate; turbo runs flat out.
-		if (!turbo)
+		if (!fast)
 		{
 			if (now < deadline)
 				std::this_thread::sleep_until(deadline);
@@ -635,6 +677,7 @@ int main(int argc, char** argv)
 		}
 	}
 
+	VCC::EnableDebugServer(false);
 	if (gAudioDev != 0)
 		SDL_CloseAudioDevice(gAudioDev);
 	SDL_DestroyTexture(texture);

@@ -26,7 +26,7 @@ This file is part of VCC (Virtual Color Computer).
 
 #include <memory>
 #include <stdexcept>
-#include <Windows.h>
+#include <vcc/util/host_services.h>
 
 namespace VCC
 {
@@ -44,12 +44,12 @@ namespace VCC
 
     Dap::Dap(Socket client) : mClient(std::move(client)), mSeq(0), mBpIndex(0)
     {
-        logdebug("debug session open\n");
+        logdebug("%s", "debug session open\n");
     }
 
     Dap::~Dap()
     {
-        logdebug("debug session close\n");
+        logdebug("%s", "debug session close\n");
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -79,7 +79,7 @@ namespace VCC
 
         server.Close();
         Socket::Shutdown();
-        logdebug("debug server done\n");
+        logdebug("%s", "debug server done\n");
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -178,7 +178,7 @@ namespace VCC
         for (size_t i = 0; i < depth; ++i)
         {
             String name, func, path;
-            int line, column;
+            int line = 0, column = 0;
             OnStackTrace(i, name, path, func, line, column);
 
             Json frame;
