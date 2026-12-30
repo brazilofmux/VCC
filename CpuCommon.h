@@ -51,12 +51,10 @@ static inline void RecomputeInterruptOR()
 }
 
 //
-// The CPU acts on an interrupt line 16 clocks (OverClock cycles) after the
-// first cycle boundary that follows the edge. Measured on a 1987 CoCo 3 by
-// Daniel Spears, as the time from HBORD through SYNC to a palette write: 4
-// cycles from the E fall before the edge at 0.89 MHz (GPALGAP6), 5 at 1.79
-// (GRASTER), of which waking takes 2. Lines asserted between slices are
-// timed from there; one asserted by the program itself is seen at once.
+// The CPU acts on an interrupt line two cycles after the start of the cycle the
+// edge is in, or three if it comes after the line is sampled, see GimeTiming.h.
+// Waking from SYNC takes two more: 4 in all on real 6809s, at both speeds (Luc
+// Dion). A line asserted by the program itself is seen at once.
 //
 extern int CoCoInterruptDelay();
 extern bool CoCoInCpuSlice();
@@ -71,6 +69,9 @@ static int gClearedSeenAt = 0;		// CycleCounter value
 
 static inline void SeeLineLater()
 {
+	// What was latched and has been cleared since is not this edge. Compiled
+	// blocks can follow each other without a new look in between.
+	InterruptLatch &= InterruptLineOR;
 	const int delay = CoCoInterruptDelay();
 	if (CoCoInCpuSlice())
 	{

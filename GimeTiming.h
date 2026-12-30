@@ -60,6 +60,50 @@ constexpr int LeftBorderEnd(bool wide) { return LeftEdge(wide) - CountClocks; }
 constexpr int BorderDot(int dotWidth) { return -187 + 4 - 2 * dotWidth; }
 constexpr int PaletteDot(int dotWidth) { return BorderDot(dotWidth) + 1; }
 
+// The width of the picture's dots, in dots of 640 (the gates of both dies). In
+// CoCo 1/2 modes hres1 is for rows of 32 bytes, not 16, and cres for two bits a dot.
+constexpr int DotWidth(bool coco3, bool graphics, bool hres2, bool hres1, int cres)
+{
+	if (!graphics) return hres2 ? 1 : 2;
+	const int bytes = (hres2 ? 4 : 1) * (hres1 ? 2 : 1);	// 1, 2, 4 or 8 times 16 or 20
+	if (cres & 2) return hres2 ? (hres1 ? 2 : 4) : 8;
+	if (cres) return bytes == 8 ? 1 : bytes == 4 ? 2 : bytes == 2 ? 4 : 8;
+	return bytes == 4 ? 1 : bytes == 2 ? 2 : bytes == 1 ? 4 : 8;
+}
+
+// ---- What the CPU sees ----
+//
+// The CPU samples its interrupt pins as Q falls, three quarters into a cycle, and
+// acts at the start of the cycle after the next. An edge later in the cycle than
+// that is seen a cycle later (the 6809 data sheet; Greg Miller's mc6809).
+constexpr double SampleInCycle = 0.75;
+constexpr int CyclesToAct = 2;
+
+// So it counts where in a cycle an edge comes. The clocks above are right for the
+// picture and for polled flags, but some are up to 14 off the place the edge has
+// among the CPU's cycles, counted as here from a line's start. These are what to
+// add, from the simulated dies of both chips, all at both speeds. A PIA takes a
+// few clocks more to pass its edge on: only 3 (0.2 us) suits GIMESCOR's reads of
+// $FF02 and horizontal sync on both chips at both speeds; 2 and 4 don't.
+constexpr double PiaDelay = 3;
+
+// Horizontal sync, which clocks the timer too. In the wider dots of some modes it
+// comes after Q falls.
+constexpr double HsyncAtCpu(int dotWidth, bool gime87) { return 2 * dotWidth - 1.5 + (gime87 ? 8 : 0); }
+constexpr double HsyncRiseAtCpu(int dotWidth) { return 2 * dotWidth - 1.5; }
+
+// The horizontal border interrupt, after HborderClock: at the same place on both.
+constexpr double HborderAtCpu(bool gime87) { return gime87 ? 8.5 : 3.5; }
+
+// Field sync, as a clock of its line. It does not move with the mode. The vertical
+// border is 2 clocks sooner (measured on the 1987, assumed on the 1986).
+constexpr double FieldSyncAtCpu(bool wide, bool gime87) { return gime87 ? 147.5 : wide ? 163.5 : 227.5; }
+constexpr double VborderAtCpu(bool wide, bool gime87) { return FieldSyncAtCpu(wide, gime87) - 2; }
+
+// The timer on its 3.58 MHz clock: a clock after a multiple of 4. Which multiple
+// isn't known here; nothing tested tells them apart.
+constexpr double FastTimerAtCpu = 1;
+
 // A horizontal offset counts for the line if its write ends this long before
 // the picture: one count (measured on the die).
 // The 1987 takes it 10 to 18 before.
@@ -79,16 +123,17 @@ constexpr int FieldSyncClock(int hres, bool graphics)
 // sync does, with the mode. Here lines start with horizontal sync at 0 and the
 // CPU's cycles do too, so it is the horizontal border interrupt that carries
 // the difference: 160 clocks before the sync, or 96 when the picture is wide,
-// and this much later. In CoCo 1/2 modes $FF99 counts as for text. (Daniel
-// Spears, GPHASE and GCOCO.) Field sync comes 131 clocks after the CPU cycle
+// and later by the two flip-flops on the clock of the dots. (Daniel Spears,
+// GPHASE and GCOCO; by the width of the dots, not the length of a row, in the
+// gates of both dies.) On the 1986 sync itself comes a count sooner, so the
+// interrupt is nearer to it. Field sync comes 131 clocks after the CPU cycle
 // that horizontal sync falls just before; here that is one cycle on, at 8 or
 // 16, so anything from 144 to 151 suits both speeds. Craig Allsop's CT3 expects
 // the same: 5 cycles sooner than on a 1986, at 0.89 MHz.
 constexpr int FieldSyncClock87 = 147;
-constexpr int HborderClock87(int hres, bool wide, bool graphics)
+constexpr int HborderClock(int dotWidth, bool wide, bool gime87)
 {
-	constexpr int shift[] = { 2, 6, 2, 2, 0, 0, 0, 14 };
-	return LineClocks - (wide ? 96 : 160) + shift[(hres >> 1) * 2 + (graphics ? 1 : 0)];
+	return LineClocks - (wide ? 96 : 160) + 2 * dotWidth - 2 + (gime87 ? 0 : 5);
 }
 constexpr int EarliestFieldSync = 147;	// the 1987, always
 

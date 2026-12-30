@@ -143,6 +143,7 @@ uint8_t DacLastValue{}, DacCurrValue{};
 // inside a multi-line CPU burst.
 extern void CoCoLineObserve(int piaPort = -1);
 extern void CoCoLineObserveAndCut();
+extern void CoCoGimeHsyncMoved();
 
 unsigned char pia0_read(unsigned char port)
 {
@@ -326,6 +327,7 @@ void pia1_write(unsigned char data,unsigned char port)
 		{
 			regb[port]=(data & regb_dd[port]);
 			gGimeGpu.SetGimeVdgMode2( (regb[2] & 248) >>3);
+			CoCoGimeHsyncMoved();
 			Ssample=(regb[port] & 2)<<6;
 		}
 		else
@@ -366,6 +368,12 @@ unsigned char PiaHsyncIrqArmed()
 unsigned char PiaFieldSyncIrqArmed(int phase)
 {
 	return (rega[3] & 1) && ((rega[3] >> 1) & 1) == phase;
+}
+
+// What $FF22 asks of the VDG: bits 7 to 3.
+unsigned char PiaVdgMode()
+{
+	return (regb[2] & 248) >> 3;
 }
 
 void irq_hs(int phase)	//63.5 uS

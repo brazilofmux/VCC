@@ -82,9 +82,27 @@ bool GimeVsyncIrqArmed()
 // The timing that depends on the video mode, for the mode in the registers.
 // GimeGpu::SetupDisplay asks for the same of the mode being drawn: that lags
 // the registers while a line is logged, and timing must not depend on drawing.
-static bool WidePicture()
+bool GimeWidePicture()
 {
 	return !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
+}
+
+// $FF99 bits 6-5, and the 50 Hz bit.
+int GimeHeightSetting() { return (GimeRegisters[0x99] >> 5) & 3; }
+bool Gime50Hz() { return (GimeRegisters[0x98] & 8) != 0; }
+
+// The width of the picture's dots, as GimeGpu::DotWidth.
+extern unsigned char PiaVdgMode();
+int GimeDotWidth()
+{
+	const unsigned char vres = GimeRegisters[0x99];
+	const bool hres2 = (vres & 0x10) != 0;
+	if (!(GimeRegisters[0x90] & 0x80))
+		return GimeTiming::DotWidth(true, (GimeRegisters[0x98] & 0x80) != 0, hres2, (vres & 8) != 0, vres & 3);
+	const unsigned char vdg = PiaVdgMode();
+	const int gm = (vdg & 15) >> 1;
+	const bool narrow = (VDG_Mode & 1) != 0;
+	return GimeTiming::DotWidth(false, (vdg & 16) != 0, hres2, !narrow, (narrow ? gm == 0 : gm != 7) ? 1 : 0);
 }
 
 // The GIME horizontal interrupt is at the right edge of the picture.
@@ -93,23 +111,21 @@ extern bool CoCoGime87();
 
 int GimeHsyncIrqClock()
 {
-	if (CoCoGime87())
-		return GimeTiming::HborderClock87((GimeRegisters[0x99] >> 2) & 7, WidePicture(), (GimeRegisters[0x98] & 0x80) != 0 && !(GimeRegisters[0x90] & 0x80));
-	return GimeTiming::RightEdge(WidePicture());
+	return GimeTiming::HborderClock(GimeDotWidth(), GimeWidePicture(), CoCoGime87());
 }
 
 // Where on the next line the level behind it ends: it lasts as long as there is no
 // picture (die), 50 counts or 34.
 int GimeHsyncIrqEnd()
 {
-	return GimeHsyncIrqClock() - (WidePicture() ? 640 : 512);
+	return GimeHsyncIrqClock() - (GimeWidePicture() ? 640 : 512);
 }
 
 int GimeFieldSyncClock()
 {
 	if (CoCoGime87())
 		return GimeTiming::FieldSyncClock87;
-	const int hres = (GimeRegisters[0x99] >> 2) & (WidePicture() ? 7 : 6);
+	const int hres = (GimeRegisters[0x99] >> 2) & (GimeWidePicture() ? 7 : 6);
 	return GimeTiming::FieldSyncClock(hres, (GimeRegisters[0x98] & 0x80) != 0);
 }
 
@@ -236,6 +252,7 @@ extern void CoCoLineObserveAndCut();
 extern void CoCoLineObserve(int piaPort = -1);
 // GIME horizontal interrupt enables may have changed (coco3.cpp).
 extern void CoCoGimeHsyncArm();
+extern void CoCoGimeHsyncMoved();
 // Is the raster in the border the GIME interrupts for (coco3.cpp)?
 extern bool CoCoInVertBorder();
 extern bool CoCoInHorzBorder();
@@ -314,6 +331,7 @@ void GimeWrite(unsigned char port,unsigned char data)
 		// New enables to the CPU. The IRQ and FIRQ flags are separate sets:
 		// one must not set the other again.
 		GimeSetInterrupt(0);
+		CoCoGimeHsyncMoved();
 		break;
 
 	case 0x91:
@@ -365,12 +383,14 @@ void GimeWrite(unsigned char port,unsigned char data)
 		gGimeGpu.SetGimeVmode(data);
 		CoCoFrameRateWritten((data & 8) != 0);
 		CoCoPictureObserve();
+		CoCoGimeHsyncMoved();
 		break;
 
 	case 0x99:
 		log("VRES: LPF=%d HR=%d CR=%d", bits(5, 6), bits(2, 4), bits(0, 1));
 		gGimeGpu.SetGimeVres(data);
 		CoCoPictureObserve();
+		CoCoGimeHsyncMoved();
 		break;
 
 	case 0x9A:
@@ -621,6 +641,7 @@ void sam_write(unsigned char port, unsigned char data)
 		if (port & 1)
 			VDG_Mode = VDG_Mode | mask;
 		gGimeGpu.SetGimeVdgMode(VDG_Mode);
+		CoCoGimeHsyncMoved();
 	}
 
 	if ( (port==0xDE) | (port ==0xDF))

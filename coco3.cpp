@@ -271,17 +271,17 @@ static void OnBurstLine()
 bool CoCoInCpuSlice() { return gInCpuSlice; }
 static double SliceLiveNanos();
 static double gEdgeInSlice = -1;	// time in the slice of the edge being fired, or -1
-static int gSeenLate = 0;	// more cycles, for the line being asserted
+static double gEdgeLate = 0;	// clocks from the event being fired to the edge at the CPU's pin
 int CoCoInterruptDelay()
 {
 	if (gInCpuSlice && gEdgeInSlice < 0)
 		return 0;
 	const double drift = gInCpuSlice ? (gEdgeInSlice - SliceLiveNanos()) * CyclesPerNano : CycleDrift;
-	// To the first cycle boundary after the edge. An edge on a boundary belongs
-	// to the next cycle, as in CPUCycle: also when the CPU stands on it, after
-	// a slice too short to run.
-	const int boundary = (int)floor(drift + 0.001) + 1;
-	const int delay = boundary + OverClock + gSeenLate;
+	// An edge on a boundary belongs to the next cycle, as in CPUCycle: also when
+	// the CPU stands on it, after a slice too short to run.
+	const double at = drift + 0.001 + gEdgeLate * NanosPerClock * CyclesPerNano;
+	const double cycle = floor(at);
+	const int delay = (int)cycle + GimeTiming::CyclesToAct + (at - cycle >= GimeTiming::SampleInCycle ? 1 : 0);
 	return delay > 0 ? delay : 0;
 }
 
@@ -341,7 +341,9 @@ static double GimeHsyncEdgeNanos()
 
 static void OnGimeHsync()
 {
+	gEdgeLate = GimeTiming::HborderAtCpu(sGime87);
 	GimeAssertHorzInterupt();
+	gEdgeLate = 0;
 	// Next line, following any change of picture width. FireExpired adds
 	// the delta after this returns.
 	const double edge = GimeHsyncEdgeNanos();
@@ -375,6 +377,26 @@ void CoCoGimeHsyncArm()
 	if (GimeHsyncIrqArmed() == eventHeap.GetEvent(evtGimeHsync).enabled)
 		return;
 	SyncGimeHsync();
+	if (gInCpuSlice)
+		CPUCutSlice();
+}
+
+static double AccessNanos();
+
+// Call after a guest write that can change the video mode: the edge to come
+// moves with it, on this line if that is still ahead. One the current block has
+// already run past stays, as above.
+void CoCoGimeHsyncMoved()
+{
+	const auto& event = eventHeap.GetEvent(evtGimeHsync);
+	if (!event.enabled)
+		return;
+	const double edge = GimeHsyncEdgeNanos();
+	const double now = AccessNanos();
+	if (edge == gGimeHsyncEdge || event.deadline <= now)
+		return;
+	eventHeap.SetDeadline(evtGimeHsync, (std::max)(now, event.deadline + edge - gGimeHsyncEdge));
+	gGimeHsyncEdge = edge;
 	if (gInCpuSlice)
 		CPUCutSlice();
 }
@@ -421,6 +443,7 @@ static double FlagClearClocks()
 // Bring the sync state up to date before a guest access to it. `piaPort` is 0 to
 // 3 for a read of that PIA register: $FF00 clears the horizontal sync flag, $FF02
 // the one of field sync.
+static void MeetGimeVsync();
 void CoCoLineObserve(int piaPort)
 {
 	CoCoTimerObserve();
@@ -432,6 +455,7 @@ void CoCoLineObserve(int piaPort)
 		gEdgeInSlice = eventHeap.GetEvent(evtFieldSync).deadline;
 		eventHeap.FireIfDue(evtFieldSync, end - (piaPort == 2 ? FlagClearClocks() : GimeTiming::FlagSeenClocks) * NanosPerClock);
 		gEdgeInSlice = -1;
+		MeetGimeVsync();
 		eventHeap.FireIfDue(evtGimeVsync, AccessNanos());
 		eventHeap.FireIfDue(evtGimeHsync, AccessNanos());
 		if (piaPort >= 0)
@@ -542,7 +566,8 @@ void CoCoStartAddressObserve()
 }
 static bool gGimeVsyncAimed = false;
 
-static bool Hz50() { return (gGimeGpu.CC3Vmode & 8) != 0; }
+// From the registers: the renderer gets a write only as its line is drawn.
+static bool Hz50() { return Gime50Hz(); }
 
 // The line on which the next frame begins in place of this one's. Set as the
 // frame begins, and again when the program writes the 50 Hz bit.
@@ -551,7 +576,9 @@ static int gFrameEnd = GimeTiming::FrameLines(false);
 static void OnFieldSync()
 {
 	gFieldSyncLow = !gFieldSyncLow;
+	gEdgeLate = GimeTiming::FieldSyncAtCpu(GimeWidePicture(), sGime87) - GimeFieldSyncClock() + GimeTiming::PiaDelay;
 	VSYNC(gFieldSyncLow ? 0 : 1);
+	gEdgeLate = 0;
 	if (sGime87 && !gFieldSyncLow)
 		gStartAddress = GimeStartAddress();
 	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? GimeTiming::FieldSyncLines * NanosPerLine :
@@ -563,7 +590,9 @@ static void OnGimeVsync()
 {
 	if (!gGimeVsyncAimed)
 		return;
+	gEdgeLate = GimeTiming::VborderAtCpu(GimeWidePicture(), sGime87) - GimeFieldSyncClock();
 	GimeAssertVertInterupt();
+	gEdgeLate = 0;
 }
 
 static void ScheduleAt(int id, double nanos)
@@ -575,16 +604,20 @@ static GimeTiming::GimeFrame gFrame;		// picture or border
 static int gLastLine = 0;		// line of the frame it was last asked about
 static int gEdgeLine = -1;		// line it last changed on, this frame
 static int gGimeVsyncLine = -1;	// where the vertical interrupt is expected
+static int gGimeVsyncMet = -1;	// line it came on before that line was begun
 
 // First and last line of the picture, as the height is set now.
 static GimeTiming::PictureLines PictureSetting()
 {
-	return GimeTiming::PictureFor(gGimeGpu.VresIndex, Hz50(), GimeXEnabled());
+	return GimeTiming::PictureFor(GimeHeightSetting(), Hz50(), GimeXEnabled());
 }
 
 // The next line after `line` that the picture or the frame can start or end on,
 // as things are set now. CoCoPictureObserve sees to a change of them.
 static GimeTiming::PictureLines gPlanned;
+static GimeTiming::PictureLines gSettingNow;		// as of the last write
+static bool gSettingHeld = false;					// the next line begins with this instead:
+static GimeTiming::PictureLines gSettingAtLine;
 static int gPlannedFrameEnd = 0;
 static int NextEdgeLine(int line)
 {
@@ -597,31 +630,48 @@ static int NextEdgeLine(int line)
 	return next > line ? next : line + 1;
 }
 
+static void ExpectGimeVsync(int line, double start = 0);
+
 // Call after a guest write that can move the edges. The burst was planned
 // without that, so it ends with this line.
 void CoCoPictureObserve()
 {
-	if (!gInCpuSlice || !gBurst.active || gBurst.linesTotal <= 1)
+	const GimeTiming::PictureLines before = gSettingNow;
+	const GimeTiming::PictureLines now = gSettingNow = PictureSetting();
+	if (!gInCpuSlice || !gBurst.active)
 		return;
-	const GimeTiming::PictureLines now = PictureSetting();
+	if (!gSettingHeld && BurstLiveNanos() + 0.001 / CyclesPerNano >= gBurst.linesTotal * NanosPerLine)
+	{
+		// In a line that has not been begun here: that one starts as set before.
+		gSettingHeld = true;
+		gSettingAtLine = before;
+	}
+	const int line = (int)((BurstLiveNanos() + 0.001 / CyclesPerNano) / NanosPerLine);
+	// Nothing may run past the vertical interrupt where it is now.
+	if (now.end != before.end && !(gSettingHeld && gSettingAtLine.end == gFrameLines + line))
+	{
+		ExpectGimeVsync(gFrameLines + line, line * NanosPerLine - gBurst.nanosDone);
+		CPUCutSlice();
+	}
+	if (gBurst.linesTotal <= 1)
+		return;
 	if (now.first == gPlanned.first && now.end == gPlanned.end && gFrameEnd == gPlannedFrameEnd)
 		return;
 	// No edge was passed so far. Those of the new setting count from here on.
 	// The line is the one the instruction began in: what runs past the end of a
 	// line still counts for the start of the next, as between bursts.
 	// The margin is for one that began on the boundary, see CPUCycle.
-	const int line = (int)((BurstLiveNanos() + 0.001 / CyclesPerNano) / NanosPerLine);
+	gLastLine = gFrameLines + (std::min)(line, gBurst.linesTotal - 1);
 	if (line >= gBurst.linesTotal - 1)
 		return;
-	gLastLine = gFrameLines + line;
 	gBurst.linesTotal = line + 1;
 	gBurst.shortened = true;
 	CPUCutSlice();
 }
 
 // Keep the waiting vertical interrupt on the line the picture will end on, as
-// the height is set at the start of `line`.
-static void ExpectGimeVsync(int line)
+// the height is set now, in `line`, which starts in so many nanoseconds.
+static void ExpectGimeVsync(int line, double start)
 {
 	int end = PictureSetting().end;
 	if (end <= line)
@@ -632,7 +682,7 @@ static void ExpectGimeVsync(int line)
 	if (end < 0)
 		eventHeap.SetEnabled(evtGimeVsync, false);
 	else
-		ScheduleAt(evtGimeVsync, (end - line) * NanosPerLine + GimeTiming::EarliestFieldSync * NanosPerClock);
+		ScheduleAt(evtGimeVsync, start + (end - line) * NanosPerLine + GimeTiming::EarliestFieldSync * NanosPerClock);
 }
 
 static void AimFieldSync()
@@ -646,6 +696,7 @@ static void AimFieldSync()
 	ScheduleAt(evtFieldSync, gFieldSyncNanos + (fallen ? GimeTiming::FieldSyncLines * NanosPerLine : 0));
 
 	gGimeVsyncAimed = false;
+	gGimeVsyncMet = -1;
 	gGimeVsyncLine = -1;
 	gLastLine = 0;
 	gEdgeLine = -1;
@@ -678,8 +729,26 @@ static bool FrameGoesOn(int line)
 	return line < gFrameEnd;
 }
 
-static void AimGimeVsync()
+// A block that ran past the end of the last line looked at may have met the end
+// of the picture there: then the vertical border begins now, not a read later.
+static void MeetGimeVsync()
 {
+	const int end = (gSettingHeld ? gSettingAtLine : PictureSetting()).end;
+	if (gGimeVsyncAimed || !gFrame.InPicture() || end <= gLastLine)
+		return;
+	const double past = gFrameLines * (double)GimeTiming::LineClocks + CoCoRasterClock() -
+		(end * GimeTiming::LineClocks + GimeFieldSyncClock());
+	if (past < 0)
+		return;
+	gGimeVsyncAimed = true;
+	gGimeVsyncMet = end;
+	ScheduleAt(evtGimeVsync, AccessNanos() - past * NanosPerClock);
+}
+
+static void AimGimeVsync(int line)
+{
+	if (line == gGimeVsyncMet)
+		return;
 	gGimeVsyncAimed = true;
 	ScheduleAt(evtGimeVsync, GimeFieldSyncClock() * NanosPerClock);
 }
@@ -687,12 +756,13 @@ static void AimGimeVsync()
 // A line begins: see whether the picture starts or ends on it.
 static GimeTiming::GimeFrame::Edge BeginFrameLine(int line)
 {
-	const auto edge = gFrame.BeginLine(line, PictureSetting());
+	const auto edge = gFrame.BeginLine(line, gSettingHeld ? gSettingAtLine : PictureSetting());
+	gSettingHeld = false;
 	gLastLine = line;
 	if (edge != GimeTiming::GimeFrame::Edge::None)
 		gEdgeLine = line;
 	if (edge == GimeTiming::GimeFrame::Edge::End)
-		AimGimeVsync();		// here, at the end of the picture
+		AimGimeVsync(line);		// here, at the end of the picture
 	else
 		ExpectGimeVsync(line);
 	if (edge == GimeTiming::GimeFrame::Edge::First)
@@ -1072,18 +1142,16 @@ void HSYNC(unsigned char level)
 	{
 		EmuState.Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenHSYNCLow, 0);
 		// The GIME horizontal interrupt is not here, see OnGimeHsync.
-		// On the 1987 it falls too close to the CPU's next cycle to be seen in
-		// it, once through the PIA: a cycle later than on the 1986 (CT3 1.4).
-		// At 1.79 MHz it falls just before a cycle and is seen in it, a cycle
-		// sooner than at 0.89 (Luc Dion's GIMESCOR, both chips; CT3 at 0.89).
-		gSeenLate = (sGime87 ? 1 : 0) - (OverClock > 1 ? 1 : 0);
+		gEdgeLate = GimeTiming::HsyncAtCpu(GimeDotWidth(), sGime87) + GimeTiming::PiaDelay;
 		irq_hs(0);
-		gSeenLate = 0;
+		gEdgeLate = 0;
 	}
 	else
 	{
 		EmuState.Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenHSYNCHigh, 0);
+		gEdgeLate = GimeTiming::HsyncRiseAtCpu(GimeDotWidth()) + GimeTiming::PiaDelay;
 		irq_hs(1);
+		gEdgeLate = 0;
 	}
 }
 
@@ -1369,7 +1437,9 @@ static void StartTimer(unsigned int counts, bool reload, bool stopped)
 // (measured by Luc Dion, and read on the 1986 die).
 static void TimerInterrupt()
 {
+	gEdgeLate = TimerClockRate ? GimeTiming::FastTimerAtCpu : GimeTiming::HsyncAtCpu(GimeDotWidth(), sGime87);
 	GimeAssertTimerInterupt();
+	gEdgeLate = 0;
 	static bool second = false;
 	if ((second = !second) == false)
 		gGimeGpu.TogBlinkState();
