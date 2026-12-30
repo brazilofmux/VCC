@@ -146,6 +146,13 @@ constexpr int EarliestFieldSync = 147;	// the 1987, always
 constexpr int FlagSeenClocks = 10;
 constexpr int FlagClearedClocks = 27;
 
+// The same for horizontal sync, but from where it comes at the PIA (HsyncAtCpu and
+// PiaDelay): 10 clocks less the 4 that field sync is later than its clock above.
+// With the interrupt off, reading clears whatever it could see. On two real 1987s
+// at 1.79 MHz a load that ends 24 clocks into the line clears the flag in dots of
+// 1, 2 and 4 and not of 8 (tests/guest/edges.asm), so -1 to 6 suits here.
+constexpr double HsyncFlagClocks = FlagSeenClocks - 4;
+
 // ---- Down a frame ----
 //
 // Lines are numbered from the one field sync falls in. That is the last count
