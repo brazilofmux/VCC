@@ -87,6 +87,10 @@ bool GimeWidePicture()
 	return !(GimeRegisters[0x90] & 0x80) && (GimeRegisters[0x99] & 0x04);
 }
 
+// $FF99 bits 6-5, and the 50 Hz bit.
+int GimeHeightSetting() { return (GimeRegisters[0x99] >> 5) & 3; }
+bool Gime50Hz() { return (GimeRegisters[0x98] & 8) != 0; }
+
 // The width of the picture's dots, as GimeGpu::DotWidth.
 extern unsigned char PiaVdgMode();
 int GimeDotWidth()

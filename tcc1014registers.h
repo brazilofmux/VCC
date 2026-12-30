@@ -31,6 +31,8 @@ bool GimeHsyncIrqArmed();
 int GimeHsyncIrqClock();
 int GimeDotWidth();
 bool GimeWidePicture();
+int GimeHeightSetting();
+bool Gime50Hz();
 int GimeHsyncIrqEnd();
 bool GimeVsyncIrqArmed();
 int GimeFieldSyncClock();

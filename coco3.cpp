@@ -443,6 +443,7 @@ static double FlagClearClocks()
 // Bring the sync state up to date before a guest access to it. `piaPort` is 0 to
 // 3 for a read of that PIA register: $FF00 clears the horizontal sync flag, $FF02
 // the one of field sync.
+static void MeetGimeVsync();
 void CoCoLineObserve(int piaPort)
 {
 	CoCoTimerObserve();
@@ -454,6 +455,7 @@ void CoCoLineObserve(int piaPort)
 		gEdgeInSlice = eventHeap.GetEvent(evtFieldSync).deadline;
 		eventHeap.FireIfDue(evtFieldSync, end - (piaPort == 2 ? FlagClearClocks() : GimeTiming::FlagSeenClocks) * NanosPerClock);
 		gEdgeInSlice = -1;
+		MeetGimeVsync();
 		eventHeap.FireIfDue(evtGimeVsync, AccessNanos());
 		eventHeap.FireIfDue(evtGimeHsync, AccessNanos());
 		if (piaPort >= 0)
@@ -564,7 +566,8 @@ void CoCoStartAddressObserve()
 }
 static bool gGimeVsyncAimed = false;
 
-static bool Hz50() { return (gGimeGpu.CC3Vmode & 8) != 0; }
+// From the registers: the renderer gets a write only as its line is drawn.
+static bool Hz50() { return Gime50Hz(); }
 
 // The line on which the next frame begins in place of this one's. Set as the
 // frame begins, and again when the program writes the 50 Hz bit.
@@ -601,16 +604,20 @@ static GimeTiming::GimeFrame gFrame;		// picture or border
 static int gLastLine = 0;		// line of the frame it was last asked about
 static int gEdgeLine = -1;		// line it last changed on, this frame
 static int gGimeVsyncLine = -1;	// where the vertical interrupt is expected
+static int gGimeVsyncMet = -1;	// line it came on before that line was begun
 
 // First and last line of the picture, as the height is set now.
 static GimeTiming::PictureLines PictureSetting()
 {
-	return GimeTiming::PictureFor(gGimeGpu.VresIndex, Hz50(), GimeXEnabled());
+	return GimeTiming::PictureFor(GimeHeightSetting(), Hz50(), GimeXEnabled());
 }
 
 // The next line after `line` that the picture or the frame can start or end on,
 // as things are set now. CoCoPictureObserve sees to a change of them.
 static GimeTiming::PictureLines gPlanned;
+static GimeTiming::PictureLines gSettingNow;		// as of the last write
+static bool gSettingHeld = false;					// the next line begins with this instead:
+static GimeTiming::PictureLines gSettingAtLine;
 static int gPlannedFrameEnd = 0;
 static int NextEdgeLine(int line)
 {
@@ -623,31 +630,48 @@ static int NextEdgeLine(int line)
 	return next > line ? next : line + 1;
 }
 
+static void ExpectGimeVsync(int line, double start = 0);
+
 // Call after a guest write that can move the edges. The burst was planned
 // without that, so it ends with this line.
 void CoCoPictureObserve()
 {
-	if (!gInCpuSlice || !gBurst.active || gBurst.linesTotal <= 1)
+	const GimeTiming::PictureLines before = gSettingNow;
+	const GimeTiming::PictureLines now = gSettingNow = PictureSetting();
+	if (!gInCpuSlice || !gBurst.active)
 		return;
-	const GimeTiming::PictureLines now = PictureSetting();
+	if (!gSettingHeld && BurstLiveNanos() + 0.001 / CyclesPerNano >= gBurst.linesTotal * NanosPerLine)
+	{
+		// In a line that has not been begun here: that one starts as set before.
+		gSettingHeld = true;
+		gSettingAtLine = before;
+	}
+	const int line = (int)((BurstLiveNanos() + 0.001 / CyclesPerNano) / NanosPerLine);
+	// Nothing may run past the vertical interrupt where it is now.
+	if (now.end != before.end && !(gSettingHeld && gSettingAtLine.end == gFrameLines + line))
+	{
+		ExpectGimeVsync(gFrameLines + line, line * NanosPerLine - gBurst.nanosDone);
+		CPUCutSlice();
+	}
+	if (gBurst.linesTotal <= 1)
+		return;
 	if (now.first == gPlanned.first && now.end == gPlanned.end && gFrameEnd == gPlannedFrameEnd)
 		return;
 	// No edge was passed so far. Those of the new setting count from here on.
 	// The line is the one the instruction began in: what runs past the end of a
 	// line still counts for the start of the next, as between bursts.
 	// The margin is for one that began on the boundary, see CPUCycle.
-	const int line = (int)((BurstLiveNanos() + 0.001 / CyclesPerNano) / NanosPerLine);
+	gLastLine = gFrameLines + (std::min)(line, gBurst.linesTotal - 1);
 	if (line >= gBurst.linesTotal - 1)
 		return;
-	gLastLine = gFrameLines + line;
 	gBurst.linesTotal = line + 1;
 	gBurst.shortened = true;
 	CPUCutSlice();
 }
 
 // Keep the waiting vertical interrupt on the line the picture will end on, as
-// the height is set at the start of `line`.
-static void ExpectGimeVsync(int line)
+// the height is set now, in `line`, which starts in so many nanoseconds.
+static void ExpectGimeVsync(int line, double start)
 {
 	int end = PictureSetting().end;
 	if (end <= line)
@@ -658,7 +682,7 @@ static void ExpectGimeVsync(int line)
 	if (end < 0)
 		eventHeap.SetEnabled(evtGimeVsync, false);
 	else
-		ScheduleAt(evtGimeVsync, (end - line) * NanosPerLine + GimeTiming::EarliestFieldSync * NanosPerClock);
+		ScheduleAt(evtGimeVsync, start + (end - line) * NanosPerLine + GimeTiming::EarliestFieldSync * NanosPerClock);
 }
 
 static void AimFieldSync()
@@ -672,6 +696,7 @@ static void AimFieldSync()
 	ScheduleAt(evtFieldSync, gFieldSyncNanos + (fallen ? GimeTiming::FieldSyncLines * NanosPerLine : 0));
 
 	gGimeVsyncAimed = false;
+	gGimeVsyncMet = -1;
 	gGimeVsyncLine = -1;
 	gLastLine = 0;
 	gEdgeLine = -1;
@@ -704,8 +729,26 @@ static bool FrameGoesOn(int line)
 	return line < gFrameEnd;
 }
 
-static void AimGimeVsync()
+// A block that ran past the end of the last line looked at may have met the end
+// of the picture there: then the vertical border begins now, not a read later.
+static void MeetGimeVsync()
 {
+	const int end = (gSettingHeld ? gSettingAtLine : PictureSetting()).end;
+	if (gGimeVsyncAimed || !gFrame.InPicture() || end <= gLastLine)
+		return;
+	const double past = gFrameLines * (double)GimeTiming::LineClocks + CoCoRasterClock() -
+		(end * GimeTiming::LineClocks + GimeFieldSyncClock());
+	if (past < 0)
+		return;
+	gGimeVsyncAimed = true;
+	gGimeVsyncMet = end;
+	ScheduleAt(evtGimeVsync, AccessNanos() - past * NanosPerClock);
+}
+
+static void AimGimeVsync(int line)
+{
+	if (line == gGimeVsyncMet)
+		return;
 	gGimeVsyncAimed = true;
 	ScheduleAt(evtGimeVsync, GimeFieldSyncClock() * NanosPerClock);
 }
@@ -713,12 +756,13 @@ static void AimGimeVsync()
 // A line begins: see whether the picture starts or ends on it.
 static GimeTiming::GimeFrame::Edge BeginFrameLine(int line)
 {
-	const auto edge = gFrame.BeginLine(line, PictureSetting());
+	const auto edge = gFrame.BeginLine(line, gSettingHeld ? gSettingAtLine : PictureSetting());
+	gSettingHeld = false;
 	gLastLine = line;
 	if (edge != GimeTiming::GimeFrame::Edge::None)
 		gEdgeLine = line;
 	if (edge == GimeTiming::GimeFrame::Edge::End)
-		AimGimeVsync();		// here, at the end of the picture
+		AimGimeVsync(line);		// here, at the end of the picture
 	else
 		ExpectGimeVsync(line);
 	if (edge == GimeTiming::GimeFrame::Edge::First)
