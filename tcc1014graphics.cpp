@@ -6655,12 +6655,7 @@ int GimeGpu::DotWidth() const
 	const bool graphics = coco3 ? (CC3Vmode & 128) != 0 : (CC2VDGPiaMode & 16) != 0;
 	const bool hres2 = (CC3Vres & 16) != 0;
 	const bool hres1 = coco3 ? (CC3Vres & 8) != 0 : !graphics || !(CC2VDGMode & 1);
-	if (!graphics) return hres2 ? 1 : 2;
-	const int cres = coco3 ? CC3Vres & 3 : Bpp;
-	const int bytes = (hres2 ? 4 : 1) * (hres1 ? 2 : 1);	// 1, 2, 4 or 8 times 16 or 20
-	if (cres & 2) return hres2 ? (hres1 ? 2 : 4) : 8;
-	if (cres) return bytes == 8 ? 1 : bytes == 4 ? 2 : bytes == 2 ? 4 : 8;
-	return bytes == 4 ? 1 : bytes == 2 ? 2 : bytes == 1 ? 4 : 8;
+	return GimeTiming::DotWidth(coco3, graphics, hres2, hres1, coco3 ? CC3Vres & 3 : Bpp);
 }
 
 // Registers were written, or a mode set that has its own border colour.

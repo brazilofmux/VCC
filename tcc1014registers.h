@@ -29,6 +29,8 @@ void GimeAssertVertInterupt();
 void GimeAssertTimerInterupt();
 bool GimeHsyncIrqArmed();
 int GimeHsyncIrqClock();
+int GimeDotWidth();
+bool GimeWidePicture();
 int GimeHsyncIrqEnd();
 bool GimeVsyncIrqArmed();
 int GimeFieldSyncClock();

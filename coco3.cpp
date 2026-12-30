@@ -271,17 +271,17 @@ static void OnBurstLine()
 bool CoCoInCpuSlice() { return gInCpuSlice; }
 static double SliceLiveNanos();
 static double gEdgeInSlice = -1;	// time in the slice of the edge being fired, or -1
-static int gSeenLate = 0;	// more cycles, for the line being asserted
+static double gEdgeLate = 0;	// clocks from the event being fired to the edge at the CPU's pin
 int CoCoInterruptDelay()
 {
 	if (gInCpuSlice && gEdgeInSlice < 0)
 		return 0;
 	const double drift = gInCpuSlice ? (gEdgeInSlice - SliceLiveNanos()) * CyclesPerNano : CycleDrift;
-	// To the first cycle boundary after the edge. An edge on a boundary belongs
-	// to the next cycle, as in CPUCycle: also when the CPU stands on it, after
-	// a slice too short to run.
-	const int boundary = (int)floor(drift + 0.001) + 1;
-	const int delay = boundary + OverClock + gSeenLate;
+	// An edge on a boundary belongs to the next cycle, as in CPUCycle: also when
+	// the CPU stands on it, after a slice too short to run.
+	const double at = drift + 0.001 + gEdgeLate * NanosPerClock * CyclesPerNano;
+	const double cycle = floor(at);
+	const int delay = (int)cycle + GimeTiming::CyclesToAct + (at - cycle >= GimeTiming::SampleInCycle ? 1 : 0);
 	return delay > 0 ? delay : 0;
 }
 
@@ -341,7 +341,9 @@ static double GimeHsyncEdgeNanos()
 
 static void OnGimeHsync()
 {
+	gEdgeLate = GimeTiming::HborderAtCpu(sGime87);
 	GimeAssertHorzInterupt();
+	gEdgeLate = 0;
 	// Next line, following any change of picture width. FireExpired adds
 	// the delta after this returns.
 	const double edge = GimeHsyncEdgeNanos();
@@ -551,7 +553,9 @@ static int gFrameEnd = GimeTiming::FrameLines(false);
 static void OnFieldSync()
 {
 	gFieldSyncLow = !gFieldSyncLow;
+	gEdgeLate = GimeTiming::FieldSyncAtCpu(GimeWidePicture(), sGime87) - GimeFieldSyncClock() + GimeTiming::PiaDelay;
 	VSYNC(gFieldSyncLow ? 0 : 1);
+	gEdgeLate = 0;
 	if (sGime87 && !gFieldSyncLow)
 		gStartAddress = GimeStartAddress();
 	eventHeap.SetRearmDelta(evtFieldSync, gFieldSyncLow ? GimeTiming::FieldSyncLines * NanosPerLine :
@@ -563,7 +567,9 @@ static void OnGimeVsync()
 {
 	if (!gGimeVsyncAimed)
 		return;
+	gEdgeLate = GimeTiming::VborderAtCpu(GimeWidePicture(), sGime87) - GimeFieldSyncClock();
 	GimeAssertVertInterupt();
+	gEdgeLate = 0;
 }
 
 static void ScheduleAt(int id, double nanos)
@@ -1072,18 +1078,16 @@ void HSYNC(unsigned char level)
 	{
 		EmuState.Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenHSYNCLow, 0);
 		// The GIME horizontal interrupt is not here, see OnGimeHsync.
-		// On the 1987 it falls too close to the CPU's next cycle to be seen in
-		// it, once through the PIA: a cycle later than on the 1986 (CT3 1.4).
-		// At 1.79 MHz it falls just before a cycle and is seen in it, a cycle
-		// sooner than at 0.89 (Luc Dion's GIMESCOR, both chips; CT3 at 0.89).
-		gSeenLate = (sGime87 ? 1 : 0) - (OverClock > 1 ? 1 : 0);
+		gEdgeLate = GimeTiming::HsyncAtCpu(GimeDotWidth(), sGime87) + GimeTiming::PiaDelay;
 		irq_hs(0);
-		gSeenLate = 0;
+		gEdgeLate = 0;
 	}
 	else
 	{
 		EmuState.Debugger.TraceCaptureScreenEvent(VCC::TraceEvent::ScreenHSYNCHigh, 0);
+		gEdgeLate = GimeTiming::HsyncRiseAtCpu(GimeDotWidth()) + GimeTiming::PiaDelay;
 		irq_hs(1);
+		gEdgeLate = 0;
 	}
 }
 
@@ -1369,7 +1373,9 @@ static void StartTimer(unsigned int counts, bool reload, bool stopped)
 // (measured by Luc Dion, and read on the 1986 die).
 static void TimerInterrupt()
 {
+	gEdgeLate = TimerClockRate ? GimeTiming::FastTimerAtCpu : GimeTiming::HsyncAtCpu(GimeDotWidth(), sGime87);
 	GimeAssertTimerInterupt();
+	gEdgeLate = 0;
 	static bool second = false;
 	if ((second = !second) == false)
 		gGimeGpu.TogBlinkState();

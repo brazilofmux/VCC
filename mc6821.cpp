@@ -368,6 +368,12 @@ unsigned char PiaFieldSyncIrqArmed(int phase)
 	return (rega[3] & 1) && ((rega[3] >> 1) & 1) == phase;
 }
 
+// What $FF22 asks of the VDG: bits 7 to 3.
+unsigned char PiaVdgMode()
+{
+	return (regb[2] & 248) >> 3;
+}
+
 void irq_hs(int phase)	//63.5 uS
 {
 

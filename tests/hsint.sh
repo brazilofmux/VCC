@@ -2,8 +2,8 @@
 # GIME horizontal interrupt: runs tests/guest/hsint.asm and checks
 #  1. one interrupt per line: 263 x 10 frames, give or take one
 #  2. it fires at the right edge of the picture, 759 clocks after the
-#     hsync fall for 512 wide modes and 825 for 640. The CPU sees it 16
-#     clocks after the next cycle boundary (784, 848) and spends 2 cycles
+#     hsync fall for 512 wide modes and 825 for 640. The CPU sees it 2
+#     cycles after the start of the one it is in (784, 848) and spends 2
 #     waking from SYNC; a 27 cycle delay and a store follow (33 cycles of 16
 #     clocks to the write), and a line is 912 clocks. The border changes in
 #     the middle of the write's cycle, at GimeTiming::BorderDot:
