@@ -447,7 +447,7 @@ static void MeetGimeVsync();
 void CoCoLineObserve(int piaPort)
 {
 	CoCoTimerObserve();
-	double hsync = AccessNanos();
+	double hsync = AccessNanos(), rise = hsync;
 	if (gInCpuSlice)
 	{
 		// The access is the last cycle of a load, see AccessNanos.
@@ -459,22 +459,30 @@ void CoCoLineObserve(int piaPort)
 		eventHeap.FireIfDue(evtGimeVsync, AccessNanos());
 		eventHeap.FireIfDue(evtGimeHsync, AccessNanos());
 		if (piaPort >= 0)
-			hsync = end - (piaPort == 0 ? FlagClearClocks() : GimeTiming::FlagSeenClocks) * NanosPerClock;
+		{
+			// What takes an interrupt that is on away takes longer, see FlagClearClocks.
+			const double more = piaPort == 0 && PiaHsyncIrqArmed() ?
+				(std::max)(0.0, FlagClearClocks() - GimeTiming::FlagSeenClocks) : 0;
+			const double late = GimeTiming::PiaDelay + GimeTiming::HsyncFlagClocks + more;
+			hsync = end - (GimeTiming::HsyncAtCpu(GimeDotWidth(), sGime87) + late) * NanosPerClock;
+			rise = end - (GimeTiming::HsyncRiseAtCpu(GimeDotWidth()) + late) * NanosPerClock;
+		}
 	}
 	if (!gBurst.active)
 		return;
 	if (gBurst.eventArmed)
 	{
 		if (gInCpuSlice && piaPort >= 0)
-			eventHeap.FireIfDue(evtBurstLine, hsync + 0.001 / CyclesPerNano);
+			eventHeap.FireIfDue(evtBurstLine, ((gBurst.edgesFired & 1) ? rise : hsync) + 0.001 / CyclesPerNano);
 		return;
 	}
 	// The margin is for an access on the very start of an edge, which has come.
 	const double now = gBurst.nanosDone + hsync + 0.001 / CyclesPerNano;
-	if (EdgeNanos(gBurst.edgesFired) <= now)
+	const double nowRise = gBurst.nanosDone + rise + 0.001 / CyclesPerNano;
+	if (EdgeNanos(gBurst.edgesFired) <= ((gBurst.edgesFired & 1) ? nowRise : now))
 	{
-		const int line = (int)(now / NanosPerLine);
-		FireEdgesBefore(2 * line + (EdgeNanos(2 * line + 1) <= now ? 2 : 1));
+		const int line = (int)((std::max)(now, 0.0) / NanosPerLine);
+		FireEdgesBefore(2 * line + (EdgeNanos(2 * line + 1) <= nowRise ? 2 : 1));
 	}
 }
 
@@ -522,7 +530,8 @@ static int BurstLines(int count)
 	gBurst.nanosDone = 0;
 	gBurst.eventArmed = false;
 	gRasterNanos = 0;
-	if (gBurst.edgesFired == 0)
+	// Unless someone needs it now, a read finds out whether it has come.
+	if (gBurst.edgesFired == 0 && (PiaHsyncIrqArmed() || PakTickDemandActive()))
 		FireNextEdge();
 	SyncGimeHsync();
 	CPUCycle(NanosPerLine * count);

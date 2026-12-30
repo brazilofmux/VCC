@@ -1,8 +1,11 @@
 #!/bin/bash
 # In which CPU cycle the GIME's horizontal border and sync are seen, by the
 # width of the dots, right after a change of mode: tests/guest/edges.asm, which
-# is also meant for real machines. The numbers wanted are what the rule in
-# GimeTiming.h gives. No real machine has confirmed them yet.
+# is also meant for real machines. The numbers wanted are from real ones with a
+# 6809 (craig and Frozenbeeefpie, December 2026): three 1986 and one 1987. A
+# second 1987 has 23 for SLOW HSYNC in dots of 2, where the PIA's delay decides.
+# The 0 is an hsync too late for the read before it to clear its flag: the
+# interrupt is there as soon as it is switched on. No 6309 has been measured.
 # Takes the program to run, build/vcc-headless if none is given.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,7 +30,7 @@ INI
         $'LOADM"EDGES"\n~~~~~~~~EXEC\n' >/dev/null 2>&1
 }
 WANT0="13 13 14 14 / 23 23 23 24 / 70 70 71 72 / 89 89 90 91"
-WANT1="13 13 14 14 / 23 24 24 24 / 70 70 71 72 / 90 90 91 92"
+WANT1="13 13 14 14 / 23 24 24 24 / 70 70 71 72 / 90 90 91 0"
 TIERS=(X=1 VCC_NO_JIT=1 VCC_NO_BURST=1)
 for cpu in 0 1; do for rev in 0 1; do for tier in "${TIERS[@]}"; do run $cpu $rev $tier & done; done; done; wait
 bad=0
