@@ -143,6 +143,7 @@ uint8_t DacLastValue{}, DacCurrValue{};
 // inside a multi-line CPU burst.
 extern void CoCoLineObserve(int piaPort = -1);
 extern void CoCoLineObserveAndCut();
+extern void CoCoGimeHsyncMoved();
 
 unsigned char pia0_read(unsigned char port)
 {
@@ -326,6 +327,7 @@ void pia1_write(unsigned char data,unsigned char port)
 		{
 			regb[port]=(data & regb_dd[port]);
 			gGimeGpu.SetGimeVdgMode2( (regb[2] & 248) >>3);
+			CoCoGimeHsyncMoved();
 			Ssample=(regb[port] & 2)<<6;
 		}
 		else

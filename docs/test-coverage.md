@@ -55,7 +55,7 @@ ourselves is worth more.
 | Text blink follows the timer | ● | `blink` | Luc Dion's films, the 1986 die |
 | 50 Hz frames (`$FF98` bit 3), switched on and off inside a frame | ● | `fifty`, `gvpos`, `gimetiming` | real chips (Luc Dion, Daniel Spears); most switches inside a frame from the die only |
 | How soon the CPU sees an interrupt | ● | `fscount`, `ct3`, `hoffset`, `hsint`, `flagread` | real 1986 (CT3) and 1987 chips |
-| The same by video mode, for the horizontal border | ● | `dotphase` | The simulated dies; one step at 1.79 MHz from a real 1987 (Daniel Spears). Not the timer or the vertical border |
+| The same by video mode, for the horizontal border | ● | `dotphase`, `edges` (also for real machines) | The simulated dies; one step at 1.79 MHz from a real 1987 (Daniel Spears). Not the timer or the vertical border |
 | Sync and border positions on the 1987 GIME, 60 Hz | ● | `gvpos`, `ct3` with REV=1 | a real 1987 chip (Daniel Spears; Craig Allsop ran CT3 on one: sets 1 and 3 hold still, 2 flickers) |
 | When the horizontal offset is taken | ● | `hoffset` | a real 1987 chip (Daniel Spears) |
 | Vertical scroll register | ◐ | `rowtest` (a change part way down), `oldmodes` | a real CoCo 3; CoCo 3 values past the row's height from both dies' gates only |

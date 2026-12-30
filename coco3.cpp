@@ -381,6 +381,26 @@ void CoCoGimeHsyncArm()
 		CPUCutSlice();
 }
 
+static double AccessNanos();
+
+// Call after a guest write that can change the video mode: the edge to come
+// moves with it, on this line if that is still ahead. One the current block has
+// already run past stays, as above.
+void CoCoGimeHsyncMoved()
+{
+	const auto& event = eventHeap.GetEvent(evtGimeHsync);
+	if (!event.enabled)
+		return;
+	const double edge = GimeHsyncEdgeNanos();
+	const double now = AccessNanos();
+	if (edge == gGimeHsyncEdge || event.deadline <= now)
+		return;
+	eventHeap.SetDeadline(evtGimeHsync, (std::max)(now, event.deadline + edge - gGimeHsyncEdge));
+	gGimeHsyncEdge = edge;
+	if (gInCpuSlice)
+		CPUCutSlice();
+}
+
 // Nanoseconds into the CPU slice of the guest access now executing. The live
 // cycle count excludes the running instruction, whose access is on its last
 // cycle: 4 cycles in for an extended LDA or STA, at most one less for the

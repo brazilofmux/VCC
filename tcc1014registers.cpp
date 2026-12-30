@@ -248,6 +248,7 @@ extern void CoCoLineObserveAndCut();
 extern void CoCoLineObserve(int piaPort = -1);
 // GIME horizontal interrupt enables may have changed (coco3.cpp).
 extern void CoCoGimeHsyncArm();
+extern void CoCoGimeHsyncMoved();
 // Is the raster in the border the GIME interrupts for (coco3.cpp)?
 extern bool CoCoInVertBorder();
 extern bool CoCoInHorzBorder();
@@ -326,6 +327,7 @@ void GimeWrite(unsigned char port,unsigned char data)
 		// New enables to the CPU. The IRQ and FIRQ flags are separate sets:
 		// one must not set the other again.
 		GimeSetInterrupt(0);
+		CoCoGimeHsyncMoved();
 		break;
 
 	case 0x91:
@@ -377,12 +379,14 @@ void GimeWrite(unsigned char port,unsigned char data)
 		gGimeGpu.SetGimeVmode(data);
 		CoCoFrameRateWritten((data & 8) != 0);
 		CoCoPictureObserve();
+		CoCoGimeHsyncMoved();
 		break;
 
 	case 0x99:
 		log("VRES: LPF=%d HR=%d CR=%d", bits(5, 6), bits(2, 4), bits(0, 1));
 		gGimeGpu.SetGimeVres(data);
 		CoCoPictureObserve();
+		CoCoGimeHsyncMoved();
 		break;
 
 	case 0x9A:
@@ -633,6 +637,7 @@ void sam_write(unsigned char port, unsigned char data)
 		if (port & 1)
 			VDG_Mode = VDG_Mode | mask;
 		gGimeGpu.SetGimeVdgMode(VDG_Mode);
+		CoCoGimeHsyncMoved();
 	}
 
 	if ( (port==0xDE) | (port ==0xDF))
