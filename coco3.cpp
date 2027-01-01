@@ -903,7 +903,7 @@ static int RunHiddenLines(SystemState* st, int count, bool begin = false)
 	if (begin)
 		BeginPicture(0);
 	if (gFrame.InPicture() && !EmuState.Debugger.IsHalted())
-		gGimeGpu.NextPictureLines(count);
+		gGimeGpu.NextPictureLines(begin ? count - 1 : count);
 	return count;
 }
 
@@ -930,16 +930,13 @@ static void DrawnLine(SystemState* st, void (GimeGpu::*draw)(SystemState*), int 
 #if USE_GIME_LINELOG
 	gGimeGpu.LatchHoffset();
 #endif
+	if (pictureRow >= 0 && !begin)
+		gGimeGpu.BeginPictureLine();
 	gGimeGpu.BeginDrawing();
-	const bool picture = pictureRow >= 0;
 	if (begin)
 		BeginPicture(pictureRow);
-	if (picture)
-		gGimeGpu.BeginRow();
 	(gGimeGpu.*draw)(st);
 	gGimeGpu.EndDrawing();
-	if (picture)
-		gGimeGpu.NextPictureLine();
 #if USE_GIME_LINELOG
 	gGimeGpu.NextLineLog();
 #endif
