@@ -788,8 +788,13 @@ unsigned int SetAudioRate (unsigned int Rate)
 		NanosToAudioSample = NANOSECOND/AUDIO_RATE;
 	}
 #else
-	VCC::gEvents.Erase(VCC::ET_AUDIO);
-	SampleAudio();
+	// Only the CPU's thread may change the events, and the tape and audio
+	// dialogs come here from the window's thread.
+	VCC::gEmuCommand.Queue([]()
+	{
+		VCC::gEvents.Erase(VCC::ET_AUDIO);
+		SampleAudio();
+	});
 #endif
 	SoundRate=Rate;
 	return 0;

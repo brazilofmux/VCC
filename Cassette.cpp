@@ -24,6 +24,7 @@ This file is part of VCC (Virtual Color Computer).
 #include "config.h"
 #include <vcc/util/DialogOps.h>
 #include <vcc/util/fileutil.h>
+#include "CommandQueue.h"
 #include "Cassette.h"
 #include "stdio.h"
 #include <vcc/util/logger.h>
@@ -264,7 +265,7 @@ void SetTapeMode(unsigned char Mode)	//Handles button pressed from Dialog
 
 			if (MotorState)
 			{
-				Motor(1);
+				VCC::gEmuCommand.Queue([]() { Motor(1); });
 			}
 		break;
 
@@ -451,7 +452,8 @@ int MountTape( const char *FileName)	//Return 1 on sucess 0 on fail
 			return 0;
 	}
 
-	SetSndOutMode(2);
+	// this is the window's thread, the sound belongs to the CPU's
+	VCC::gEmuCommand.Queue([]() { SetSndOutMode(2); });
 
 	return 1;
 }
