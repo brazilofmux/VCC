@@ -110,6 +110,12 @@ constexpr double FastTimerAtCpu = 1;
 constexpr int HoffsetLead = CountClocks;
 constexpr int HoffsetLead87 = 12;
 
+// Whether a row of the picture is over is decided in the next line: on the 1986
+// by the strobe that starts the picture (die), on the 1987 sooner and at the same
+// place in all modes. A write counts if it has ended by then. tests/rowstep.sh on
+// the simulated dies of both, at both speeds, leaves 4 clocks either way.
+constexpr int RowStepClock(bool wide, bool gime87) { return gime87 ? 140 : wide ? 164 : 228; }
+
 // Where field sync falls and rises, and the vertical border interrupt comes,
 // in their lines. Hres is $FF99 bits 4-2, with bit 0 clear in CoCo 1/2 modes
 // (measured).

@@ -6701,7 +6701,7 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 	// log stops at that point. Change the mode, draw the line again with the
 	// rest of the log, and put back the part before the change.
 	const unsigned char hoffset = Hoffset;
-	const unsigned int rowAddress = RowAddress;
+	unsigned int rowAddress = RowAddress;
 	mPairsAhead = 0;
 	mSplitAt = -1;
 	mCanSplit = true;
@@ -6729,6 +6729,14 @@ void GimeGpu::UpdateScreen32(SystemState* USState32)
 		for (auto& func : mModeUpdates)
 			func();
 		mModeUpdates.clear();
+		if (mSplitBeforeStep)
+		{
+			RowAddress = mRowBefore.address;
+			RowLine = mRowBefore.line;
+			RowLowHalf = mRowBefore.lowHalf;
+			NextPictureLine();
+			rowAddress = RowAddress;
+		}
 		CountPairs(period);
 		RowAddress = rowAddress + mPairsAhead * 2;
 		if (mTagged)
@@ -10191,6 +10199,8 @@ void GimeGpu::DrawBottomBoarder32(SystemState *DTState)
 	}
 }
 
+extern double CoCoCycleClocks();
+
 //
 // Change the mode, at the point of the line being drawn where it was written.
 // The renderers draw a line in one mode, so a write that lands within the
@@ -10214,6 +10224,26 @@ void GimeGpu::ModeUpdate(UpdateFunction func)
 }
 
 //
+// The line's CPU time has run, and it is the picture's next: move on to it, in
+// the mode of the moment the GIME does. That can be right of the window's edge,
+// then UpdateScreen32 puts it right when a mode comes before it.
+//
+void GimeGpu::BeginPictureLine()
+{
+#if USE_GIME_LINELOG
+	// The width can change before the step too, so look twice.
+	for (int i = 0; i < 2; i++)
+	{
+		// The log has the start of a write's cycle.
+		mRowStepClock = GimeTiming::RowStepClock(mLeftDraw == mLeftEdge, CoCoGime87()) - CoCoCycleClocks();
+		ProcessCpuLine((std::min)(0, (int)mRowStepClock - mLeftDraw));
+	}
+	mRowBefore = { RowAddress, RowLine, RowLowHalf };
+#endif
+	NextPictureLine();
+}
+
+//
 // The line's CPU time has run, and it is about to be drawn.
 //
 void GimeGpu::BeginDrawing()
@@ -10228,6 +10258,7 @@ void GimeGpu::EndDrawing()
 {
 #if USE_GIME_LINELOG
 	mDrawing = false;
+	mRowStepClock = 0;
 	for (auto& func : mModeUpdates)
 		func();
 	mModeUpdates.clear();
@@ -10320,7 +10351,6 @@ void GimeGpu::BeginPicture(int top, unsigned int start, unsigned char scrollReg)
 	PictureLines = LinesperScreen;
 	StartofVidram = start;
 	RowAddress = StartofVidram;
-	RowDue = false;
 	RowLine = scrollReg & 15;
 	CountRowHalf(RowLine);
 	if (!CompatMode && RowEnds(RowLine))
@@ -10511,7 +10541,6 @@ void GimeGpu::SetGimeVres(unsigned char vres)
 }
 
 extern double CoCoRasterClock();
-extern double CoCoCycleClocks();
 extern bool CoCoGime87();
 
 void GimeGpu::SetGimeHorzOffset(unsigned char data)
@@ -10699,6 +10728,7 @@ void GimeGpu::ApplyCpuLine(unsigned int pixelx)
 		if (canSplit && !mModeUpdates.empty())
 		{
 			mSplitAt = pixelx;
+			mSplitBeforeStep = change.first < mRowStepClock;
 			mSplitClock = (int)floor(change.first + CoCoCycleClocks() / 2 + GimeTiming::BorderDot(2) + 0.5);
 			mCpuLine.Pending = false;
 			return;
@@ -11042,7 +11072,6 @@ void GimeGpu::GimeReset()
 	HorzOffsetReg=0;
 	RowAddress=0;
 	RowLine=0;
-	RowDue=false;
 	RowLowHalf=false;
 	RowScroll=0;
 	DistoOffset=0;

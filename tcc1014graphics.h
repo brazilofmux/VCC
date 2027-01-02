@@ -74,7 +74,6 @@ struct GimeGpu
 	unsigned int RowAddress = 0;	// video memory address of the row being drawn
 	unsigned int RowLine = 0;		// the GIME's count of lines in that row, 0 to 15
 	unsigned char RowCode = 0;		// when a row ends, see RowEnds
-	bool RowDue = false;			// a row has ended: RowLine is taken anew
 	bool RowLowHalf = false;		// this line shows the lower half of blocks
 	unsigned char RowScroll = 0;	// $FF9C
 	int PictureTop = 0;				// where this frame's picture was begun,
@@ -112,6 +111,7 @@ struct GimeGpu
 	//This routine gets called every time a software video register get updated.
 	void SetupDisplay();
 	void ModeUpdate(UpdateFunction func);
+	void BeginPictureLine();
 	void BeginDrawing();
 	void EndDrawing();
 	int Pmode4MonType() const;
@@ -177,48 +177,43 @@ struct GimeGpu
 		else if ((count & 5) == 5) RowLowHalf = true;
 	}
 
-	// A new row starts at 0. In the CoCo 1 and 2 modes it starts at $FF9C, where
-	// BASIC leaves 15, so its rows have a line more than the code says.
-	void BeginRow()
+	// From one line of the picture to the next, as the next one begins: the GIME
+	// counts when horizontal sync ends, and looks a little later whether the row is
+	// over (GimeTiming::RowStepClock). So a write between the two lines counts, as
+	// Sock Master's BOINK needs. Returns whether a new row begins.
+	bool NextPictureLine()
 	{
-		if (!RowDue) return;
-		RowDue = false;
+		RowLine = (RowLine + 1) & 15;
+		CountRowHalf(RowLine);
+		// This count alone decides, also after a new code in the middle of a row:
+		// so the gates of both dies, and Luc Dion's 1986 and 1987 (ROWTEST's
+		// screen 3, 2026-12-24).
+		if (!RowEnds(RowLine))
+			return false;
+		NextRow();
+		// A new row starts at 0. In the CoCo 1 and 2 modes it starts at $FF9C, where
+		// BASIC leaves 15, so its rows have a line more than the code says.
 		RowLine = CompatMode ? RowScroll : 0;
 		CountRowHalf(RowLine);
-	}
-
-	void NextPictureLine()
-	{
-		BeginRow();
-		const unsigned int count = (RowLine + 1) & 15;
-		CountRowHalf(count);
-		// The next count alone decides, also after a new code in the middle of a
-		// row: so the gates of both dies, and Luc Dion's 1986 and 1987 (ROWTEST's
-		// screen 3, 2026-12-24).
-		if (RowEnds(count))
-		{
-			NextRow();
-			RowDue = true;
-		}
-		else
-			RowLine = count;
+		return true;
 	}
 
 	// The same as `count` calls of NextPictureLine, for lines that aren't drawn.
 	void NextPictureLines(int count)
 	{
-		// To the end of this row, and through one whole row: after that every row
-		// is as long, and leaves RowLowHalf the same.
+		// To the next row, and through one whole row: after that every row is as
+		// long, and leaves RowLowHalf the same.
 		int lines = 0;		// in the last row
-		for (int rows = 0; count > 0 && rows < 2; --count)
+		int rows = 0;
+		for (; count > 0 && rows < 2; --count)
 		{
-			lines = RowDue ? 1 : lines + 1;
-			NextPictureLine();
-			if (RowDue) ++rows;
+			++lines;
+			if (NextPictureLine() && ++rows < 2)
+				lines = 0;
 		}
-		if (count > 0 && RowDue)
+		if (rows == 2)
 		{
-			for (int rows = count / lines; rows > 0; --rows)
+			for (int whole = count / lines; whole > 0; --whole)
 				NextRow();
 			count %= lines;
 		}
@@ -456,6 +451,12 @@ private:
 	std::vector<UpdateFunction> mModeUpdates;	// waiting to be applied
 	bool mCanSplit = false;			// the line can be drawn in two modes
 	int mSplitAt = -1;				// where on the line the mode changes
+
+	// The row before the step to this line, for a mode written in time for the
+	// step but within the window.
+	struct { unsigned int address, line; bool lowHalf; } mRowBefore = {};
+	double mRowStepClock = 0;		// 0: no step on this line
+	bool mSplitBeforeStep = false;
 
 	// A line on which colours change is drawn with a tag for each palette
 	// register and the border in place of its colour. Then the tags are
